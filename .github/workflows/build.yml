@@ -5,19 +5,31 @@ on:
     branches:
       - main
   schedule:
-    - cron: '05 10 * * *'  # 10:05am UTC everyday
+    - cron: '05 10 * * *'  # 10:05am UTC everyday, from bazzite:stable
+    - cron: '05 12 * * 1'  # 12:05pm UTC on Mondays, from bazzite:testing (this exact text is matched below)
   push:
     branches:
       - main
     paths-ignore:
       - '**/README.md'
   workflow_dispatch:
+    inputs:
+      stream:
+        description: Which Bazzite to build from
+        type: choice
+        options:
+          - stable
+          - testing
+        default: stable
 
 env:
   IMAGE_REGISTRY: "ghcr.io/${{ github.repository_owner }}"  # do not edit
+  BASE_TAG: ${{ (github.event.schedule == '05 12 * * 1' || inputs.stream == 'testing') && 'testing' || 'stable' }}
+  # Overrides DEFAULT_TAG in image-template.env
+  DEFAULT_TAG: ${{ (github.event.schedule == '05 12 * * 1' || inputs.stream == 'testing') && 'testing' || 'latest' }}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref || github.run_id }}-${{ inputs.brand_name}}-${{ inputs.stream_name }}
+  group: ${{ github.workflow }}-${{ github.ref || github.run_id }}-${{ (github.event.schedule == '05 12 * * 1' || inputs.stream == 'testing') && 'testing' || 'stable' }}
   cancel-in-progress: true
 
 jobs:

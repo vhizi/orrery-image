@@ -98,7 +98,7 @@ build $target_image=image_name $tag=default_tag:
 
     set -euox pipefail
 
-    BUILD_ARGS=()
+    BUILD_ARGS=("--build-arg" "BASE_TAG=${BASE_TAG:-stable}")
     LABELS=()
     if [[ -z "$(git status -s)" ]]; then
         GIT_SHA=$(git rev-parse --short HEAD)
@@ -206,10 +206,15 @@ generate-build-tags $target_image=image_name $tag=default_tag:
         GIT_SHA=$(git rev-parse --short HEAD)
         BUILD_TAGS+=("${tag}-${GIT_SHA}")
         BUILD_TAGS+=("${tag}-${DATE}-${GIT_SHA}")
-        BUILD_TAGS+=("${DATE}-${GIT_SHA}")
+        # Date-only tags belong to the main image, so other streams can't overwrite them
+        if [[ "${tag}" == "latest" ]]; then
+            BUILD_TAGS+=("${DATE}-${GIT_SHA}")
+        fi
     fi
 
-    BUILD_TAGS+=("${DATE}")
+    if [[ "${tag}" == "latest" ]]; then
+        BUILD_TAGS+=("${DATE}")
+    fi
     BUILD_TAGS+=("${tag}")
     BUILD_TAGS+=("${tag}-${DATE}")
 
