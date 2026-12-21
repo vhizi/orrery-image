@@ -6,6 +6,7 @@ ARG BASE_TAG=stable
 FROM scratch AS ctx
 COPY build_files /
 COPY system_files /system_files
+COPY cosign.pub /cosign.pub
 
 # Base Image
 FROM ghcr.io/ublue-os/bazzite:${BASE_TAG}

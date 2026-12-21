@@ -1,0 +1,3 @@
+docker:
+  ghcr.io/vhizi/orrery:
+    use-sigstore-attachments: true
