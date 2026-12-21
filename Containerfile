@@ -1,10 +1,13 @@
+# Which Bazzite to build from. The weekly testing build passes BASE_TAG=testing; everything else
+# uses stable. This must stay above the first FROM, or the FROM line below can't see it.
+ARG BASE_TAG=stable
+
 # Allow build scripts to be referenced without being copied into the final image
 FROM scratch AS ctx
 COPY build_files /
 COPY system_files /system_files
 
-# Base Image. The weekly testing build passes BASE_TAG=testing; everything else uses stable.
-ARG BASE_TAG=stable
+# Base Image
 FROM ghcr.io/ublue-os/bazzite:${BASE_TAG}
 ## Other possible base images include:
 # FROM ghcr.io/ublue-os/bazzite:testing
