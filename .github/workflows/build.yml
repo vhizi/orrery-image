@@ -12,6 +12,8 @@ on:
       - main
     paths-ignore:
       - '**/README.md'
+      - 'DEVBOX.md'
+      - 'devbox-check/**'
   workflow_dispatch:
     inputs:
       stream:
