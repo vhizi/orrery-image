@@ -10,6 +10,11 @@ grep -q boot_counter /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg
 
 systemctl enable greenboot-healthcheck.service greenboot-set-rollback-trigger.service rpm-ostreed-automatic.timer
 
+# When /boot isn't a partition of its own, systemd adds an automatic mount there for the EFI partition, which unmounts
+# when nobody uses it for a while. That stops everything that needs /boot, so an update could silently never be installed
+# and our count could run at the wrong time. Orrery's /boot is always mounted, so switch that off. One set in fstab wins.
+ln -sf /dev/null /usr/lib/systemd/system/boot.automount
+
 # Ours are linked in /usr, so nothing on the machine can switch them off by accident.
 cd /usr/lib/systemd
 link() { mkdir -p "$1.wants" && ln -sf "../$2" "$1.wants/$2"; }

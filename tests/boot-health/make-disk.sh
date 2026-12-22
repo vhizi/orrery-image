@@ -21,9 +21,12 @@ mkfs.vfat -F 32 "${loop}p2" > /dev/null
 mkfs.ext4 -q "${loop}p3"
 mkfs.btrfs -q "${loop}p4"
 mount "${loop}p4" "$root"
-btrfs -q subvolume create "$root/root"
-umount "$root"
-mount -o subvol=root "${loop}p4" "$root"
+# The boot menu can't find its settings if /boot is inside a subvolume, so that layout has none, like bootc's own.
+if [[ ${LAYOUT:-normal} != btrfs-boot ]]; then
+  btrfs -q subvolume create "$root/root"
+  umount "$root"
+  mount -o subvol=root "${loop}p4" "$root"
+fi
 mkdir "$root/boot"
 if [[ ${LAYOUT:-normal} != btrfs-boot ]]; then mount "${loop}p3" "$root/boot"; fi
 mkdir "$root/boot/efi"

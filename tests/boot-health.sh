@@ -297,7 +297,27 @@ fi
 
 fi
 keep 2-good
-if [[ $scenario == good && ${GREENBOOT:-on} == on ]]; then exit "$failed"; fi
+if [[ $scenario == good && ${GREENBOOT:-on} == on ]]; then
+  # An automatic mount on /boot would unmount it when idle, and stop everything that installs and counts updates.
+  both_on='systemctl is-active -q orrery-update-trial.service && systemctl is-active -q greenboot-set-rollback-trigger.service'
+  id=$(boot_id)
+  sleep 240
+  check "[good] After a few idle minutes, /boot is still mounted normally" guest '! systemctl is-active -q boot.automount && test -s /boot/grub2/grub.cfg'
+  check "[good] And the parts that install and count updates are still on" \
+    guest "$both_on"
+  check "[good] On the same start" is "$(boot_id)" "$id"
+  if [[ ${LAYOUT:-normal} == btrfs-boot ]]; then
+    say "== 3. With that automatic mount put back, this test must notice =="
+    guest 'cp /run/systemd/generator.late/boot.automount /etc/systemd/system/boot.automount' \
+      || die "systemd didn't make an automatic mount for /boot, so there's nothing to put back"
+    restart || die "it didn't start with the automatic mount"
+    check "The automatic mount is back" guest 'systemctl is-active boot.automount'
+    check "And everything is on at first" guest "$both_on"
+    sleep 240
+    check "After a few idle minutes, they've been stopped" guest "! { $both_on; }"
+  fi
+  exit "$failed"
+fi
 
 if [[ ${GREENBOOT:-on} == off ]]; then
   say "== 3. With greenboot off, a broken update must NOT undo itself =="
