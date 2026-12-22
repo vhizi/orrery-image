@@ -29,7 +29,7 @@ Confirm with:
 
 ## Check it builds a Qt 6 QML app
 
-    cd ~/orrery/image/devbox-check
+    cd ~/orrery-image/devbox-check
     distrobox enter orrery-dev -- cmake -S . -B build -G Ninja
     distrobox enter orrery-dev -- cmake --build build
     distrobox enter orrery-dev -- ./build/devbox-check
