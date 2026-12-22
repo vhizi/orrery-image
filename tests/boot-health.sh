@@ -246,7 +246,8 @@ sleep 150
 shot 2-offline
 monitor "set_link net0 on"
 settle "$before" 300 || die "the good update didn't start"
-check "[good] It stays" is "$(version)" good
+if ! is "$(version)" good; then keep 2-good; die "[good] The good update was undone, so nothing after this would mean much"; fi
+say "PASS: [good] It stays"
 check "[good] It took one start" is "$(($(guest 'journalctl --list-boots --no-pager -q | wc -l') - starts))" 1
 if [[ ${GREENBOOT:-on} == on ]]; then
   # Undoing a good update is as bad as keeping a broken one. That was start 1, offline. Four more, two of them slow.

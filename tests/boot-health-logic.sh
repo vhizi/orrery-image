@@ -128,4 +128,21 @@ prompt; bh deadline; want "A password prompt, then it's still stuck 8 minutes la
 prompt; touch "$W/ask-again" "$W/finishes"; bh deadline; want "A second prompt after the first: waits again" 0 "waiting for a password" -; lacks RESTART; waits "5 5 5 480 5 480"
 prompt; rm "$W"/ask/*; touch "$W/ask/sck.other"; bh deadline; want "Other files there aren't a prompt: restarts" 0 RESTART -; waits ""
 prompt; vars boot_success=1; bh deadline; want "A prompt with no update: does nothing" 0 "" -; lacks RESTART; lacks waiting; waits ""
+
+# The update timer check. The stand-in answers from three files: enabled, active, and a job waiting to start.
+sed "s#/run/orrery-failed-check#$W/failed#" system_files/usr/lib/greenboot/check/required.d/10-update-timer.sh > "$W/timer-check"
+cat > "$W/bin/systemctl" <<X3
+#!/usr/bin/env bash
+case \$1 in
+  is-enabled) [[ -e $W/t-enabled ]] ;;
+  is-active) [[ -e $W/t-active ]] ;;
+  show) [[ -e $W/t-job ]] && echo 412 || echo ;;
+esac
+X3
+printf '#!/usr/bin/env bash\nexit 0\n' > "$W/bin/sleep"
+timer() { rm -f "$W"/t-*; for f; do touch "$W/t-$f"; done; got=$(PATH=$W/bin:$PATH bash "$W/timer-check" 2>&1); code=$?; }
+timer enabled active; want "Update timer running: passes" 0 "" -
+timer enabled job; want "Update timer waiting for the internet: passes" 0 "waiting to start" -
+timer enabled; want "Update timer neither running nor waiting: fails" 1 "is off" -
+timer active; want "Update timer switched off for next time: fails" 1 "is off" -
 exit "$failed"

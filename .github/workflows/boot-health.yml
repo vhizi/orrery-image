@@ -97,7 +97,8 @@ jobs:
         if: matrix.machine == 'existing'
         run: |
           set -euo pipefail
-          curl -fL --no-progress-meter --retry 3 -o disk.qcow2 "$KINOITE_URL"
+          # Some mirrors crawl. Below 2 MB/s for 30 seconds, ask again, which usually gives another one.
+          curl -fL --no-progress-meter --retry 8 --retry-all-errors --speed-limit 2000000 --speed-time 30 -o disk.qcow2 "$KINOITE_URL"
           echo "$KINOITE_SHA256  disk.qcow2" | sha256sum -c -
 
       - name: Run the updates
