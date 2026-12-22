@@ -19,6 +19,9 @@ E
 printf '#!/usr/bin/env bash\nif [[ $1 == rollback ]]; then echo WENT-BACK; exit; fi\n[[ -s %s/status ]] && cat %s/status\n' "$W" "$W" > "$W/bin/bootc"
 printf '#!/usr/bin/env bash\n[[ -s %s/offered ]] && cat %s/offered\n' "$W" "$W" > "$W/bin/skopeo"
 printf '#!/usr/bin/env bash\nif [[ $1 == show ]]; then cat %s/health; else echo "RESTART"; fi\n' "$W" > "$W/bin/systemctl"
+printf '#!/usr/bin/env bash\ncat %s/fs 2>/dev/null || echo ext2/ext3\n' "$W" > "$W/bin/stat"
+printf '#!/usr/bin/env bash\necho /dev/vda3\n' > "$W/bin/findmnt"
+printf '#!/usr/bin/env bash\ncat %s/types 2>/dev/null || printf "part\\ndisk\\n"\n' "$W" > "$W/bin/lsblk"
 chmod +x "$W"/bin/*
 
 env_file=$W/boot/grubenv log=$W/store/rejected.jsonl failed=0
@@ -107,6 +110,28 @@ for menu in missing empty; do
   vars greenboot_next_deployment_id=sha256:E boot_counter=0
   bh deadline; want "The menu file is $menu: no going back from Linux" 0 RESTART -; lacks WENT-BACK
 done
+
+# A menu with a counter it can't save: Linux counts. One it can save, or that isn't certain: the menu counts.
+state E null A; echo failed > "$W/health"
+plain='decrement boot_counter
+save_env boot_counter' fedora='decrement boot_counter
+save_env -f "${env_block}" boot_counter'
+# disk "what" menu filesystem device-types variables-besides-the-count expected-count
+disk() {
+  rm -f "$W/counted" "$W/fs" "$W/types"; echo "$2" > "$W/boot/grub.cfg"; echo "$3" > "$W/fs"; printf '%b' "$4" > "$W/types"
+  vars $5 greenboot_next_deployment_id=sha256:E boot_counter=2; bh settle
+  want "$1" 0 "left after this one: $6" -
+}
+disk "/boot on ext4: the menu counts" "$plain" ext2/ext3 'part\ndisk\n' "" 2
+disk "/boot on btrfs: Linux counts" "$plain" btrfs 'part\ndisk\n' "" 1
+disk "/boot on btrfs with greenboot's counter and Fedora's spot: Linux counts" "$plain" btrfs 'part\ndisk\n' env_block=512+1 1
+disk "/boot on btrfs with Fedora's counter: the menu counts" "$fedora" btrfs 'part\ndisk\n' env_block=512+1 2
+disk "/boot on btrfs with Fedora's counter but no spot: Linux counts" "$fedora" btrfs 'part\ndisk\n' "" 1
+disk "/boot on LVM: Linux counts" "$plain" ext2/ext3 'lvm\npart\ndisk\n' "" 1
+disk "/boot on RAID: Linux counts" "$plain" xfs 'raid1\npart\ndisk\n' "" 1
+disk "An encrypted disk isn't LVM: the menu counts" "$plain" ext2/ext3 'crypt\npart\ndisk\n' "" 2
+disk "The disk can't be identified: the menu counts" "$plain" "" "" "" 2
+rm -f "$W/fs" "$W/types" "$W/counted"
 
 # A password prompt. The stand-in for sleep notes each wait, and "answers" the prompt when it's been asked enough times.
 cat > "$W/bin/sleep" <<X2

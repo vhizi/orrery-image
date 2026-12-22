@@ -20,27 +20,37 @@ log=$store/rejected.jsonl # one line for each rejected update, for the flight re
 get() { grub2-editenv "$env_file" list 2>/dev/null | sed -n "s/^$1=//p"; }
 # These services have their own view of the mounts, so this never leaves /boot writable for anything else.
 boot_writable() { [[ -w /boot ]] || mount -o remount,rw /boot; }
-# Some machines set up before we had greenboot have a boot menu that doesn't count starts. greenboot would then restart
-# forever, because it relies on the menu to count down. On those, lower the same variable from here, once per start.
-# Only on those: this reads the menu itself every time, and true means it was read and definitely has no counter.
-# If both counted, a failed start would use up two tries.
-menu_lacks_counter() {
+# greenboot relies on the boot menu to count starts down, and would restart forever if it didn't. Two kinds of machine
+# have a menu that can't: some set up before we had greenboot have no counter in it, and on some the menu has one but
+# can't save it. On those, lower the same variable from here, once per start. Only on those: this looks at the menu and
+# the disk again every time, and true means it's definite. If both counted, a failed start would use up two tries.
+menu_cant_count() {
   local menu
   if ! menu=$(cat /boot/grub2/grub.cfg 2>/dev/null) || [[ -z $menu ]]; then
     echo "Couldn't read the boot menu, so leaving the counting to it" >&2
     return 1
   fi
-  [[ $menu != *"decrement boot_counter"* ]]
+  if [[ $menu != *"decrement boot_counter"* ]]; then return 0; fi
+  # Fedora's own counter can save on btrfs, in a reserved spot outside the file that this variable points to.
+  if [[ -n $(get env_block) && $menu == *'save_env -f "${env_block}" boot_counter'* ]]; then return 1; fi
+  menu_cant_save
+}
+# The boot menu (GRUB) can't write to a file on btrfs, LVM or RAID. Anything not known for certain counts as writable.
+menu_cant_save() {
+  local device
+  if [[ $(stat -f -c %T "$env_file" 2>/dev/null) == btrfs ]]; then return 0; fi
+  device=$(findmnt -nro SOURCE --target "$env_file" 2>/dev/null) || return 1
+  lsblk -nrso TYPE "$device" 2>/dev/null | grep -qE '^(lvm|raid[0-9]*|linear)$'
 }
 count() {
   local left
   left=$(get boot_counter)
   if [[ -e /run/orrery-start-counted || ! $left =~ ^[0-9]+$ || $left == 0 ]]; then return; fi
-  if ! menu_lacks_counter; then return; fi
+  if ! menu_cant_count; then return; fi
   boot_writable
   grub2-editenv "$env_file" set "boot_counter=$((left - 1))"
   touch /run/orrery-start-counted
-  echo "The boot menu doesn't count starts, so counted this one. $((left - 1)) left."
+  echo "The boot menu can't count starts, so counted this one. $((left - 1)) left."
 }
 digests() { bootc status --json | jq -r "$1 | .image.imageDigest // empty"; }
 
@@ -120,7 +130,7 @@ case ${1:-} in
     case $(systemctl show -P ActiveState greenboot-healthcheck.service) in active | failed) exit 0 ;; esac
     count
     left=$(get boot_counter)
-    if [[ -n $left && $left -le 0 ]] && menu_lacks_counter; then
+    if [[ -n $left && $left -le 0 ]] && menu_cant_count; then
       echo "A new update never finished starting. Going back to the version before."
       bootc rollback
     fi

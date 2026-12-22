@@ -46,6 +46,10 @@ jobs:
           - {id: "existing-stuck", name: "Switched from Kinoite: gets stuck", machine: existing, scenario: stuck, versions: "good stuck", greenboot: "on"}
           - {id: "existing-crash", name: "Switched from Kinoite: Linux crashes", machine: existing, scenario: crash, versions: "good crash", greenboot: "on"}
           - {id: "existing-later", name: "Switched from Kinoite: newer version, then a failed check", machine: existing, scenario: later, versions: "good fixed", greenboot: "on"}
+          - {id: "btrfs-good", name: "/boot inside btrfs: good update, 5 starts", machine: new, layout: btrfs-boot, scenario: good, versions: "good", greenboot: "on"}
+          - {id: "btrfs-broken-service", name: "/boot inside btrfs: a service fails", machine: new, layout: btrfs-boot, scenario: broken-service, versions: "good broken-service", greenboot: "on"}
+          - {id: "btrfs-stuck", name: "/boot inside btrfs: gets stuck", machine: new, layout: btrfs-boot, scenario: stuck, versions: "good stuck", greenboot: "on"}
+          - {id: "lost-count", name: "Without the count, a crash is never undone", machine: new, scenario: lost-count, versions: "good crash", greenboot: "on"}
           - {id: "off", name: "With greenboot off, the test must notice", machine: new, scenario: broken-service, versions: "good broken-service", greenboot: "off"}
           - {id: "held", name: "Held before Orrery starts, and at a password prompt", machine: new, scenario: good, versions: "held prompt", greenboot: "on", held: "yes"}
 
@@ -86,7 +90,7 @@ jobs:
         run: |
           set -euo pipefail
           ssh-keygen -q -t ed25519 -N '' -C throwaway -f key
-          sudo tests/boot-health/make-disk.sh localhost:5000/orrery:start 10.0.2.2:5000/orrery:offered key.pub disk.raw
+          sudo LAYOUT=${{ matrix.layout || 'normal' }} tests/boot-health/make-disk.sh localhost:5000/orrery:start 10.0.2.2:5000/orrery:offered key.pub disk.raw
           sudo chown "$USER" disk.raw
           qemu-img convert -O qcow2 disk.raw disk.qcow2
           rm disk.raw
@@ -104,6 +108,7 @@ jobs:
           MACHINE: ${{ matrix.machine }}
           GREENBOOT: ${{ matrix.greenboot }}
           SCENARIO: ${{ matrix.scenario }}
+          LAYOUT: ${{ matrix.layout || 'normal' }}
           HELD: ${{ matrix.held || 'no' }}
         run: |
           sudo podman rmi -af >/dev/null

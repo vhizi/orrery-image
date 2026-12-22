@@ -74,7 +74,7 @@ restart() { local id; id=$(boot_id); guest systemctl reboot || true; settle "$id
 keep() {
   guest 'for c in "cat /usr/share/orrery-test" "grub2-editenv /boot/grub2/grubenv list" "bootc status" \
     "cat /var/lib/orrery/boot-health/rejected.jsonl" "journalctl --list-boots --no-pager" "cat /proc/cmdline" \
-    "systemctl --failed --no-pager" "grep -n boot_counter /boot/grub2/grub.cfg" "ls -l /boot/grub2"; do echo "### $c"; $c 2>&1; echo; done
+    "systemctl --failed --no-pager" "findmnt /boot" "grep -n boot_counter /boot/grub2/grub.cfg" "ls -l /boot/grub2"; do echo "### $c"; $c 2>&1; echo; done
     echo "### health journal"; journalctl --no-pager -o short-iso -u "greenboot*" -u "orrery-*" -u rpm-ostreed-automatic' \
     > "$out/$1.txt" 2>/dev/null || true
 }
@@ -153,6 +153,11 @@ menu_counts=no
 if guest 'grep -q "decrement boot_counter" /boot/grub2/grub.cfg'; then menu_counts=yes; fi
 say "NOTE: this machine's boot menu counts starts: $menu_counts"
 if [[ $machine == new ]]; then check "A new install's boot menu counts starts" is "$menu_counts" yes; fi
+say "NOTE: the boot settings file is on $(guest 'stat -f -c %T /boot/grub2/grubenv')"
+if [[ ${LAYOUT:-normal} == btrfs-boot ]]; then
+  check "The boot settings file really is on btrfs" is "$(guest 'stat -f -c %T /boot/grub2/grubenv')" btrfs
+  menu_counts=no # it has a counter, but can't save it
+fi
 if [[ ${GREENBOOT:-on} == off ]]; then
   say "NOTE: greenboot and Orrery's own part are switched off for this run"
   # greenboot's trigger is emptied, not masked: installing any update requires it, so masking it stops updates.
@@ -336,6 +341,41 @@ else
   say "NOTE: 3. Not tested: on this machine, an update whose Linux crashes is NOT undone. Choose the old version by hand."
 fi
 
+;;
+lost-count)
+say "== 3. Linux crashes, and the count was never saved =="
+# Explains run 51121897737, where a crash was never undone. greenboot and Orrery wrote the boot settings at the same
+# moment at shutdown. First: does that lose writes? Then: does losing the count give the same endless restarts?
+lost=$(guest 'f=/run/race; grub2-editenv $f create; lost=0
+  for i in $(seq 300); do
+    grub2-editenv $f set boot_counter=$i boot_success=0 2>/dev/null & grub2-editenv $f set fallback=$i 2>/dev/null & wait
+    v=$(grub2-editenv $f list 2>/dev/null)
+    grep -qx "boot_counter=$i" <<< "$v" && grep -qx "fallback=$i" <<< "$v" || lost=$((lost + 1))
+  done; echo $lost')
+say "NOTE: writing twice at the same moment lost a write $lost times out of 300"
+check "Two writers at once do lose writes" test "${lost:-0}" -gt 0
+guest 'systemctl mask orrery-update-trial.service' || die "couldn't switch the count off"
+count_starts() { grep -ac 'BdsDxe: starting' "$out/serial.log" || true; }
+starts=$(count_starts)
+update crash
+end=$((SECONDS + 1200))
+while ((SECONDS < end && $(count_starts) - starts < 12)); do sleep 10; done
+say "NOTE: $(($(count_starts) - starts)) starts in $((SECONDS - since)) seconds. With the count, it goes back on the fourth"
+check "Without the count, it restarts forever, as in run 51121897737" test "$(($(count_starts) - starts))" -ge 12
+check "And never gets back to the version that works" is "$(version)" ""
+kill "$vm"; wait "$vm" || true
+# Look at the boot settings on the disk itself.
+sudo modprobe nbd max_part=8
+sudo qemu-nbd -r -c /dev/nbd0 "$work/disk.qcow2"
+sleep 3
+mkdir "$work/boot"
+sudo mount -o ro,noload /dev/nbd0p3 "$work/boot"
+sudo cat "$work/boot/grub2/grubenv" | tr -d '#' > "$out/grubenv-on-disk.txt"
+sudo umount "$work/boot"
+sudo qemu-nbd -d /dev/nbd0 > /dev/null
+check "The settings on the disk have greenboot's note" grep -q '^greenboot_next_deployment_id=sha256:' "$out/grubenv-on-disk.txt"
+check "And no count" bash -c '! grep -q "^boot_counter=" "$1"' _ "$out/grubenv-on-disk.txt"
+exit "$failed"
 ;;
 later)
 say "== 3. A newer, fixed version =="

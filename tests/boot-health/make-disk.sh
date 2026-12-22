@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installs an image on a new disk file, laid out the way Orrery's installer does it: an EFI partition, a separate ext4
 # /boot, and btrfs for the rest. (bootc's own "to-disk" puts /boot inside btrfs, which our installer never does.)
+# LAYOUT=btrfs-boot leaves out the separate /boot, so it's inside btrfs, where the boot menu can't save its count.
 # Usage: sudo tests/boot-health/make-disk.sh image target-imgref public-key disk.raw
 set -euo pipefail
 image=$1 target=$2 key=$(realpath "$3") disk=$4
@@ -24,7 +25,7 @@ btrfs -q subvolume create "$root/root"
 umount "$root"
 mount -o subvol=root "${loop}p4" "$root"
 mkdir "$root/boot"
-mount "${loop}p3" "$root/boot"
+if [[ ${LAYOUT:-normal} != btrfs-boot ]]; then mount "${loop}p3" "$root/boot"; fi
 mkdir "$root/boot/efi"
 mount "${loop}p2" "$root/boot/efi"
 podman run --rm --privileged --pid=host --security-opt label=disable -v /dev:/dev \
