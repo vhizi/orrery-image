@@ -1,0 +1,21 @@
+---
+name: Start the daily bespoke build
+# Bespoke is built from its own branch, but GitHub only runs schedules from the main branch, so this starts it.
+# Same time as main's daily build, so both images have a build from the same day (needed for task 04).
+on:
+  schedule:
+    - cron: '05 10 * * *'  # 10:05am UTC everyday, the same as build.yml
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  start:
+    name: Start it
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Start the bespoke build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref bespoke

@@ -19,6 +19,7 @@ on:
       - 'installer/**'
       - '.github/workflows/build-installer.yml'
       - '.github/workflows/build-disk.yml'
+      - '.github/workflows/bespoke-daily.yml'
   workflow_dispatch:
     inputs:
       stream:
