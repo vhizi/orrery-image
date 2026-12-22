@@ -48,12 +48,13 @@ offer() { skopeo copy -q --preserve-digests --src-tls-verify=false --dest-tls-ve
 
 # settle old-start seconds   Wait for a start other than old-start that has finished, and is still there 20s later.
 settle() {
-  local old=$1 end=$((SECONDS + $2)) now= last=
+  local old=$1 end=$((SECONDS + $2)) now= last= next_shot=$((SECONDS + 120))
   while ((SECONDS < end)); do
     kill -0 "$vm" 2>/dev/null || die "the virtual machine stopped"
     now=$(guest 'case $(systemctl is-system-running) in running | degraded) cat /proc/sys/kernel/random/boot_id ;; esac' 2>/dev/null) || true
     [[ -n $now && $now != "$old" && $now == "$last" ]] && return
     last=$now
+    if ((SECONDS >= next_shot)); then shot "waiting-$SECONDS"; next_shot=$((SECONDS + 120)); fi
     sleep 20
   done
   shot "not-settled-$SECONDS"
@@ -109,7 +110,8 @@ prepare() {
 offer start
 if [[ $machine == new ]]; then
   say "== 1. A new install of Orrery with the health check =="
-  settle none 900 || die "Orrery didn't start"
+  settle none 600 || die "Orrery didn't start"
+  check "The very first start passed its checks without restarting" is "$(guest 'journalctl --list-boots --no-pager -q | wc -l')" 1
   prepare
 else
   say "== 1. From stock Kinoite to Orrery with the health check =="
@@ -140,8 +142,12 @@ say "NOTE: this machine's boot menu counts starts: $menu_counts"
 if [[ $machine == new ]]; then check "A new install's boot menu counts starts" is "$menu_counts" yes; fi
 if [[ ${GREENBOOT:-on} == off ]]; then
   say "NOTE: greenboot and Orrery's own part are switched off for this run"
-  guest 'systemctl mask greenboot-healthcheck.service greenboot-set-rollback-trigger.service orrery-update-trial.service \
-    orrery-boot-settle.service orrery-boot-deadline.timer && systemctl stop orrery-boot-deadline.timer' || die "couldn't switch it off"
+  # greenboot's trigger is emptied, not masked: installing any update requires it, so masking it stops updates.
+  guest 'systemctl mask greenboot-healthcheck.service orrery-update-trial.service orrery-boot-settle.service \
+    orrery-boot-deadline.timer && systemctl stop orrery-boot-deadline.timer
+    mkdir -p /etc/systemd/system/greenboot-set-rollback-trigger.service.d
+    printf "[Service]\nExecStop=\nExecStart=/usr/bin/true\n" > /etc/systemd/system/greenboot-set-rollback-trigger.service.d/off.conf
+    systemctl daemon-reload' || die "couldn't switch it off"
 fi
 
 # update version   Install it the way a machine would, and restart into it.
