@@ -39,7 +39,7 @@ jobs:
           - {id: "new", name: "A new install", machine: new, greenboot: "on"}
           - {id: "existing", name: "Switched from Kinoite", machine: existing, greenboot: "on"}
           - {id: "off", name: "With greenboot off, the test must notice", machine: new, greenboot: "off"}
-          - {id: "held", name: "Held for 9 minutes before Orrery starts", machine: new, greenboot: "on", held: "yes"}
+          - {id: "held", name: "Held before Orrery starts, and at a password prompt", machine: new, greenboot: "on", held: "yes"}
 
     steps:
       - name: Checkout
@@ -65,7 +65,7 @@ jobs:
           sudo skopeo copy -q --dest-tls-verify=false "docker://${BASE%:*}@$digest" docker://localhost:5000/orrery:base
           sudo podman pull -q --tls-verify=false localhost:5000/orrery:base
           case ${{ matrix.id }} in
-            held) versions=(start held) ;;
+            held) versions=(start held prompt) ;;
             off) versions=(start good broken-service) ;;
             *) versions=(start good broken-service stuck crash fixed) ;;
           esac
@@ -82,11 +82,13 @@ jobs:
         run: |
           set -euo pipefail
           truncate -s 60G disk.raw
+          ssh-keygen -q -t ed25519 -N '' -C throwaway -f key
           sudo podman run --rm --privileged --pid=host --security-opt label=disable \
             -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v "$PWD:/output" \
             localhost:5000/orrery:start \
             bootc install to-disk --via-loopback --generic-image --filesystem btrfs --wipe \
-            --karg systemd.firstboot=off --karg console=tty0 --karg console=ttyS0 --target-imgref 10.0.2.2:5000/orrery:offered /output/disk.raw
+            --karg systemd.firstboot=off --karg console=tty0 --karg console=ttyS0 --root-ssh-authorized-keys /output/key.pub \
+            --target-imgref 10.0.2.2:5000/orrery:offered /output/disk.raw
           sudo chown "$USER" disk.raw
           qemu-img convert -O qcow2 disk.raw disk.qcow2
           rm disk.raw
@@ -105,6 +107,7 @@ jobs:
           HELD: ${{ matrix.held || 'no' }}
         run: |
           sudo podman rmi -af >/dev/null
+          if [[ $MACHINE == new ]]; then export KEY=$PWD/key; fi
           tests/boot-health.sh disk.qcow2 results
 
       - name: Upload the screenshots and logs

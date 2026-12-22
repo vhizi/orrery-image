@@ -27,7 +27,10 @@ check() {
 die() { say "FAIL: $*"; exit 1; }
 is() { [[ $1 == "$2" ]] || { echo "  expected '$2', got '$1'"; return 1; }; }
 
-ssh-keygen -q -t ed25519 -N '' -C throwaway -f "$work/key"
+# KEY: a throwaway key a new install was given. On its very first start, a key handed over from outside can't be put in
+# place, because root's folder doesn't exist until that start makes it.
+if [[ -n ${KEY:-} ]]; then install -m600 "$KEY" "$work/key"; cp "$KEY.pub" "$work/key.pub"
+else ssh-keygen -q -t ed25519 -N '' -C throwaway -f "$work/key"; fi
 password=$(openssl rand -hex 6)
 guest() {
   ssh -n -i "$work/key" -p 2222 -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
@@ -59,6 +62,8 @@ settle() {
     sleep 20
   done
   shot "not-settled-$SECONDS"
+  # Say why: can't get in, or in but still starting?
+  guest 'systemctl is-system-running; systemctl list-jobs --no-pager; systemctl --failed --no-pager' > "$out/not-settled.txt" 2>&1 || true
   return 1
 }
 restart() { local id; id=$(boot_id); guest systemctl reboot || true; settle "$id" "${1:-600}"; }
@@ -115,6 +120,7 @@ offer start
 if [[ $machine == new ]]; then
   say "== 1. A new install of Orrery with the health check =="
   settle none 600 || die "Orrery didn't start"
+  guest 'journalctl -b --no-pager -o short-monotonic | grep -E "tmpfiles.*(root|ssh)|roothome"; ls -laZ /root /var/roothome/.ssh' > "$out/first-start-key.txt" 2>&1 || true
   check "The very first start passed its checks without restarting" is "$(guest 'journalctl --list-boots --no-pager -q | wc -l')" 1
   prepare
 else
@@ -198,23 +204,36 @@ undone() {
   check "[$bad] The user is told" guest 'test -s /home/tester/.local/state/orrery/boot-health-told'
 }
 
+# clean version   That good update started once, passed, and nothing went wrong.
+clean() {
+  local health
+  sleep 60 # long enough for a wrongly timed restart to show
+  settle none 600 || die "'$1' didn't stay up"
+  keep "2-$1"
+  health=$(guest "journalctl -u greenboot-healthcheck.service --since @$since_time -o cat --no-pager")
+  check "[$1] The good update stays" is "$(version)" "$1"
+  check "[$1] One start, and no restarts" is "$(($(guest 'journalctl --list-boots --no-pager -q | wc -l') - starts))" 1
+  check "[$1] The checks passed" is "$(grep -c 'health-check passed' <<< "$health")" 1
+  check "[$1] No check failed" is "$(grep -cE 'Greenboot error|required script error' <<< "$health")" 0
+  check "[$1] Nothing was rejected" guest 'test ! -e /var/lib/orrery/boot-health/rejected.jsonl'
+}
 if [[ ${HELD:-no} == yes ]]; then
   say "== 2. A good update, held for 9 minutes before Orrery itself starts =="
   starts=$(guest 'journalctl --list-boots --no-pager -q | wc -l')
   update held
-  settle "$before" 1200 || die "the good update didn't start"
-  sleep 60 # long enough for a wrongly timed restart to show
-  settle none 600 || die "the good update didn't stay up"
-  keep 2-held
+  settle "$before" 1200 || die "the held update didn't start"
   held=$(($(guest systemctl show -P UserspaceTimestampMonotonic) / 1000000))
   say "NOTE: Orrery itself started $held seconds after power-on"
   check "[held] It really was held for 9 minutes" test "$held" -ge 540
-  check "[held] The good update stays" is "$(version)" held
-  check "[held] One start, and no restarts" is "$(($(guest 'journalctl --list-boots --no-pager -q | wc -l') - starts))" 1
-  health=$(guest "journalctl -u greenboot-healthcheck.service --since @$since_time -o cat --no-pager")
-  check "[held] The checks passed" is "$(grep -c 'health-check passed' <<< "$health")" 1
-  check "[held] No check failed" is "$(grep -cE 'Greenboot error|required script error' <<< "$health")" 0
-  check "[held] Nothing was rejected" guest 'test ! -e /var/lib/orrery/boot-health/rejected.jsonl'
+  clean held
+
+  say "== 3. A good update, waiting at a password prompt past the time limit =="
+  starts=$(guest 'journalctl --list-boots --no-pager -q | wc -l')
+  update prompt
+  settle "$before" 900 || die "the update with a password prompt didn't start"
+  check "[prompt] The time limit passed during the prompt, and it waited" \
+    guest 'journalctl -b -u orrery-boot-deadline.service -o cat --no-pager | grep -q "waiting for a password"'
+  clean prompt
   exit "$failed"
 fi
 

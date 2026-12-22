@@ -3,6 +3,7 @@ Description=Restart if a new update gets stuck while starting
 DefaultDependencies=no
 
 [Service]
-Type=oneshot
+# Not oneshot: it may wait a long time for a password, and the start-up mustn't look unfinished because of it.
+Type=exec
 ExecStart=/usr/libexec/orrery/boot-health deadline
 PrivateMounts=yes

@@ -5,7 +5,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 mkdir -p "$W/bin" "$W/boot" "$W/store"
-sed -e "s#/boot/grub2#$W/boot#g; s#/var/lib/orrery/boot-health#$W/store#; s#/run/orrery-failed-check#$W/failed#; s#/run/orrery-start-counted#$W/counted#g; s#\[\[ -w /boot \]\]#true#" \
+sed -e "s#/boot/grub2#$W/boot#g; s#/var/lib/orrery/boot-health#$W/store#; s#/run/orrery-failed-check#$W/failed#; s#/run/orrery-start-counted#$W/counted#g; s#/run/systemd/ask-password#$W/ask#g; s#\[\[ -w /boot \]\]#true#" \
   system_files/usr/libexec/orrery/boot-health > "$W/bh"
 cat > "$W/bin/grub2-editenv" <<'E'
 #!/usr/bin/env bash
@@ -107,4 +107,25 @@ for menu in missing empty; do
   vars greenboot_next_deployment_id=sha256:E boot_counter=0
   bh deadline; want "The menu file is $menu: no going back from Linux" 0 RESTART -; lacks WENT-BACK
 done
+
+# A password prompt. The stand-in for sleep notes each wait, and "answers" the prompt when it's been asked enough times.
+cat > "$W/bin/sleep" <<X2
+#!/usr/bin/env bash
+echo "\$1" >> $W/sleeps
+[[ \$1 == 480 && -e $W/ask-again ]] && { mv $W/ask-again $W/ask/ask.second; exit; }
+[[ \$(grep -c '^5\$' $W/sleeps) -ge 3 ]] && rm -f $W/ask/ask.*
+[[ \$1 == 480 && -e $W/finishes ]] && echo active > $W/health
+exit 0
+X2
+chmod +x "$W/bin/sleep"; mkdir "$W/ask"
+echo blscfg > "$W/boot/grub.cfg"; state E null A
+prompt() { : > "$W/sleeps"; rm -f "$W/counted" "$W/finishes" "$W/ask-again" "$W"/ask/*; touch "$W/ask/ask.first"; echo activating > "$W/health"
+  vars greenboot_next_deployment_id=sha256:E boot_counter=2; }
+waits() { if [[ $(xargs < "$W/sleeps") != "$1" ]]; then echo "FAIL: waited '$(xargs < "$W/sleeps")', not '$1'"; failed=1; fi; }
+prompt; touch "$W/finishes"; bh deadline; want "A password prompt, then it finishes: no restart" 0 "waiting for a password" "greenboot_next_deployment_id=sha256:E boot_counter=2"
+lacks RESTART; waits "5 5 5 480"
+prompt; bh deadline; want "A password prompt, then it's still stuck 8 minutes later: restarts" 0 RESTART "greenboot_next_deployment_id=sha256:E boot_counter=1"; waits "5 5 5 480"
+prompt; touch "$W/ask-again" "$W/finishes"; bh deadline; want "A second prompt after the first: waits again" 0 "waiting for a password" -; lacks RESTART; waits "5 5 5 480 5 480"
+prompt; rm "$W"/ask/*; touch "$W/ask/sck.other"; bh deadline; want "Other files there aren't a prompt: restarts" 0 RESTART -; waits ""
+prompt; vars boot_success=1; bh deadline; want "A prompt with no update: does nothing" 0 "" -; lacks RESTART; lacks waiting; waits ""
 exit "$failed"

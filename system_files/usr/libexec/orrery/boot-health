@@ -98,6 +98,15 @@ case ${1:-} in
     fi
     ;;
   deadline)
+    # Someone may be needed to type a password, such as for a second encrypted disk. That isn't the update's fault, so
+    # wait for as long as it takes, then give it the same 8 minutes again.
+    asking() { compgen -G '/run/systemd/ask-password/ask.*' > /dev/null; }
+    while [[ -n $(get greenboot_next_deployment_id) ]] && asking; do
+      echo "Something is waiting for a password, so not restarting."
+      while asking; do sleep 5; done
+      echo "The password prompt has gone. Checking again in 8 minutes."
+      sleep 480
+    done
     next=$(get greenboot_next_deployment_id)
     [[ -n $next ]] || exit 0
     booted=$(digests '.status.booted // {}') || booted=

@@ -46,5 +46,15 @@ RUN set -e; cd "$(mktemp -d)"; unit=usr/lib/systemd/system/initrd-cleanup.servic
     cat /var/tmp/joined > "$image"; rm /var/tmp/joined /var/tmp/hold.cpio; \
     echo held > /usr/share/orrery-test
 
+# A good update that asks for a password for 4 minutes after Orrery itself has started, like a second encrypted disk.
+# The time limit is 90 seconds here, so without waiting for the prompt it would be restarted.
+FROM ${START} AS prompt
+RUN printf '[Unit]\nBefore=greenboot-healthcheck.service orrery-boot-settle.service\n[Service]\nType=oneshot\nTimeoutStartSec=infinity\nExecStart=-/usr/bin/systemd-ask-password --no-tty --timeout=240 Test\n' \
+      > /usr/lib/systemd/system/orrery-test-prompt.service && \
+    ln -s ../orrery-test-prompt.service /usr/lib/systemd/system/multi-user.target.wants/ && \
+    sed -i 's/^OnActiveSec=.*/OnActiveSec=90s/' /usr/lib/systemd/system/orrery-boot-deadline.timer && \
+    grep -qx 'OnActiveSec=90s' /usr/lib/systemd/system/orrery-boot-deadline.timer && \
+    echo prompt > /usr/share/orrery-test
+
 FROM ${START} AS fixed
 RUN echo fixed > /usr/share/orrery-test
