@@ -19,13 +19,21 @@ wrong=$(openssl ecparam -name prime256v1 -genkey -noout | openssl ec -pubout 2>/
 %pre --erroronfail
 echo $wrong | base64 -d > /etc/pki/containers/orrery.pub
 %end
-%onerror
+%pre
+# When the install fails, the installer shows an error and waits for a click. Nobody is there, so this notices the
+# failure, saves the logs and turns the machine off.
+cat > /tmp/watch-for-failure <<'WATCH'
+until grep -qs "bootc installation failed" /tmp/anaconda.log /tmp/syslog || journalctl -b --no-pager | grep -q "bootc installation failed"; do sleep 5; done
+sleep 5
 mkdir -p /tmp/answers
 mount LABEL=OEMDRV /tmp/answers
+journalctl -b --no-pager > /tmp/answers/journal.log
 cp /tmp/anaconda.log /tmp/program.log /tmp/answers/
 echo reached > /tmp/answers/failed
 umount /tmp/answers
 poweroff -f
+WATCH
+setsid bash /tmp/watch-for-failure > /dev/null 2>&1 < /dev/null &
 %end
 KS
 } > "$work/ks.cfg"
@@ -51,12 +59,12 @@ for ((minute = 1; minute <= 12; minute++)); do
 done
 if kill -0 "$vm" 2>/dev/null; then echo "FAIL: the installer was still going after 12 minutes"; exit 1; fi
 
-mcopy -n -i "$work/answers.img" ::anaconda.log ::program.log "$out/" || true
+mcopy -n -i "$work/answers.img" ::anaconda.log ::program.log ::journal.log "$out/" || true
 if ! mdir -i "$work/answers.img" ::failed >/dev/null 2>&1; then
   echo "FAIL: the install didn't report an error, so a wrong key may have been accepted"
   exit 1
 fi
-if ! grep -hiE 'signature' "$out/anaconda.log" "$out/program.log" | tail -3 | cut -c1-400 | grep .; then
+if ! grep -hiE 'signature verification failed|signature was required' "$out/anaconda.log" "$out/program.log" "$out/journal.log" | tail -3 | cut -c1-400 | grep .; then
   echo "FAIL: the install failed, but not because of the signature"
   tail -20 "$out/program.log"
   exit 1
