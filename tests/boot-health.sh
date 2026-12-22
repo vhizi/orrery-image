@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Does a bad update undo itself? Runs good and deliberately broken updates in a throwaway virtual machine.
-# Usage: tests/boot-health.sh path/to/kinoite.qcow2 output-folder
+# Usage: tests/boot-health.sh path/to/disk.qcow2 output-folder
+# MACHINE=new: the disk is a fresh install of the 'start' version. MACHINE=existing: it's stock Kinoite, which this
+# switches to Orrery, so its boot menu is older than greenboot.
 # The updates (start, good, broken-service, stuck, crash, fixed) must be in a registry on this machine, at
 # localhost:5000/orrery:VERSION. GREENBOOT=off switches greenboot off first, to prove this test notices.
 # Needs qemu, OVMF, socat, jq, skopeo, ssh and /dev/kvm.
@@ -9,6 +11,7 @@ set -euo pipefail
 base=$(realpath "$1")
 mkdir -p "$2"
 out=$(realpath "$2")
+machine=${MACHINE:?set it to new or existing}
 work=$(mktemp -d "${WORKDIR:-$PWD}/vmtest.XXXXXX")
 results=$out/results.txt
 failed=0
@@ -61,7 +64,7 @@ restart() { local id; id=$(boot_id); guest systemctl reboot || true; settle "$id
 keep() {
   guest 'for c in "cat /usr/share/orrery-test" "grub2-editenv /boot/grub2/grubenv list" "bootc status" \
     "cat /var/lib/orrery/boot-health/rejected.jsonl" "journalctl --list-boots --no-pager" "cat /proc/cmdline" \
-    "systemctl --failed --no-pager" "cat /boot/grub2/custom.cfg"; do echo "### $c"; $c 2>&1; echo; done
+    "systemctl --failed --no-pager" "grep -n boot_counter /boot/grub2/grub.cfg" "ls -l /boot/grub2"; do echo "### $c"; $c 2>&1; echo; done
     echo "### health journal"; journalctl --no-pager -o short-iso -u "greenboot*" -u "orrery-*" -u rpm-ostreed-automatic' \
     > "$out/$1.txt" 2>/dev/null || true
 }
@@ -90,36 +93,51 @@ qemu-system-x86_64 -machine q35,accel=kvm -cpu host -smp 4 -m 8G \
   -serial "file:$out/serial.log" -monitor "unix:$work/monitor,server,nowait" &
 vm=$!
 
-say "== 1. From stock Kinoite to Orrery with the health check =="
-settle none 600 || die "Kinoite didn't start"
-guest 'set -e
-  part=$(findmnt -no SOURCE /var | sed "s/\[.*//"); disk=/dev/$(lsblk -no PKNAME "$part"); num=${part##*[!0-9]}
-  echo ", +" | sfdisk --no-reread --force -N "$num" "$disk"; partx -u "$disk"
-  case $(findmnt -no FSTYPE /var) in
-    btrfs) btrfs filesystem resize max /var ;; xfs) xfs_growfs /var ;; ext4) resize2fs "$part" ;;
-  esac' > "$out/grow-disk.txt" 2>&1 || die "couldn't grow the disk"
-# All of this is for this throwaway machine only: a real first start, a test account that has finished KDE's setup,
-# and permission to use the registry on the test runner.
-guest "set -e
-  rm -f /boot/ignition.firstboot
-  rpm-ostree kargs --delete-if-present=ignition.firstboot --delete-if-present=systemd.condition-first-boot=true
-  useradd -m -G wheel tester; echo 'tester:$password' | chpasswd
-  touch /etc/plasma-setup-done
-  rm -f /etc/plasmalogin.conf.d/99-plasma-setup.conf /etc/sddm.conf.d/99-plasma-setup.conf
-  printf '[[registry]]\nlocation = \"10.0.2.2:5000\"\ninsecure = true\n' > /etc/containers/registries.conf.d/99-test.conf
-  echo 'my settings' > /etc/orrery-test-setting
-  echo 'my file' > /home/tester/keep.txt; chown tester: /home/tester/keep.txt" > "$out/prepare.txt" 2>&1 \
-  || die "couldn't prepare Kinoite (see prepare.txt)"
-restart || die "Kinoite didn't restart"
+# prepare   For this throwaway machine only: a test account that has finished KDE's setup, permission to use the registry
+# on the test runner, and something of the user's that must survive.
+prepare() {
+  guest "set -e
+    useradd -m -G wheel tester; echo 'tester:$password' | chpasswd
+    mkdir -p /etc/containers/registries.conf.d
+    touch /etc/plasma-setup-done
+    rm -f /etc/plasmalogin.conf.d/99-plasma-setup.conf /etc/sddm.conf.d/99-plasma-setup.conf
+    printf '[[registry]]\nlocation = \"10.0.2.2:5000\"\ninsecure = true\n' > /etc/containers/registries.conf.d/99-test.conf
+    echo 'my settings' > /etc/orrery-test-setting
+    echo 'my file' > /home/tester/keep.txt; chown tester: /home/tester/keep.txt" > "$out/prepare.txt" 2>&1 \
+    || die "couldn't prepare the machine (see prepare.txt)"
+}
 offer start
-guest "bootc switch $offered" > "$out/switch.txt" 2>&1 || die "couldn't switch (see switch.txt)"
+if [[ $machine == new ]]; then
+  say "== 1. A new install of Orrery with the health check =="
+  settle none 900 || die "Orrery didn't start"
+  prepare
+else
+  say "== 1. From stock Kinoite to Orrery with the health check =="
+  settle none 600 || die "Kinoite didn't start"
+  guest 'set -e
+    part=$(findmnt -no SOURCE /var | sed "s/\[.*//"); disk=/dev/$(lsblk -no PKNAME "$part"); num=${part##*[!0-9]}
+    echo ", +" | sfdisk --no-reread --force -N "$num" "$disk"; partx -u "$disk"
+    case $(findmnt -no FSTYPE /var) in
+      btrfs) btrfs filesystem resize max /var ;; xfs) xfs_growfs /var ;; ext4) resize2fs "$part" ;;
+    esac' > "$out/grow-disk.txt" 2>&1 || die "couldn't grow the disk"
+  prepare
+  # Make the next start a real one: this disk treats every start as its first.
+  guest "rm -f /boot/ignition.firstboot
+    rpm-ostree kargs --delete-if-present=ignition.firstboot --delete-if-present=systemd.condition-first-boot=true" \
+    > "$out/first-start.txt" 2>&1 || die "couldn't end the first start (see first-start.txt)"
+  restart || die "Kinoite didn't restart"
+  guest "bootc switch $offered" > "$out/switch.txt" 2>&1 || die "couldn't switch (see switch.txt)"
+fi
 restart || die "Orrery didn't start"
 keep 1-start
 shot 1-start
 check "The starting version is running" is "$(version)" start
 check "This start isn't treated as a first start" guest '! grep -Eq "ignition.firstboot|condition-first-boot" /proc/cmdline'
 check "The start-up checks passed" guest 'systemctl is-active greenboot-healthcheck.service'
-check "This boot menu can count starts" guest 'cat /boot/grub2/grub.cfg /boot/grub2/custom.cfg 2>/dev/null | grep -q "decrement boot_counter"'
+menu_counts=no
+if guest 'grep -q "decrement boot_counter" /boot/grub2/grub.cfg'; then menu_counts=yes; fi
+say "NOTE: this machine's boot menu counts starts: $menu_counts"
+if [[ $machine == new ]]; then check "A new install's boot menu counts starts" is "$menu_counts" yes; fi
 if [[ ${GREENBOOT:-on} == off ]]; then
   say "NOTE: greenboot and Orrery's own part are switched off for this run"
   guest 'systemctl mask greenboot-healthcheck.service greenboot-set-rollback-trigger.service orrery-update-trial.service \
@@ -170,6 +188,7 @@ undone() {
 }
 
 say "== 2. A good update, with no internet =="
+starts=$(guest 'journalctl --list-boots --no-pager -q | wc -l')
 update good
 sleep 5
 monitor "set_link net0 off"
@@ -179,7 +198,7 @@ monitor "set_link net0 on"
 settle "$before" 300 || die "the good update didn't start"
 keep 2-good
 check "[good] It stays" is "$(version)" good
-check "[good] It took one start" is "$(guest 'journalctl --list-boots --no-pager -q | tail -1 | cut -c1-3 | xargs; journalctl -u greenboot-healthcheck --no-pager -b -1 -q | grep -c "health-check passed"' | tail -1)" 1
+check "[good] It took one start" is "$(($(guest 'journalctl --list-boots --no-pager -q | wc -l') - starts))" 1
 if [[ ${GREENBOOT:-on} == on ]]; then
   check "[good] The start-up checks passed" guest 'systemctl is-active greenboot-healthcheck.service'
   check "[good] The count is cleared" guest '! grub2-editenv /boot/grub2/grubenv list | grep -E "^(boot_counter|greenboot_next)"'
@@ -203,9 +222,14 @@ say "== 4. It gets stuck before the checks =="
 update stuck
 undone stuck "It didn't get as far as the start-up checks."
 
-say "== 5. Linux itself crashes =="
-update crash
-undone crash "It didn't get as far as the start-up checks."
+if [[ $menu_counts == yes ]]; then
+  say "== 5. Linux itself crashes =="
+  update crash
+  undone crash "It didn't get as far as the start-up checks."
+else
+  # Only the boot menu can go back from this, and we don't add our own code to it.
+  say "NOTE: 5. Not tested: on this machine, an update whose Linux crashes is NOT undone. Choose the old version by hand."
+fi
 
 say "== 6. A newer, fixed version =="
 offer fixed

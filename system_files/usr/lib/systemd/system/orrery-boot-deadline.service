@@ -5,3 +5,4 @@ DefaultDependencies=no
 [Service]
 Type=oneshot
 ExecStart=/usr/libexec/orrery/boot-health deadline
+PrivateMounts=yes

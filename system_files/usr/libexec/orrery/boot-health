@@ -2,7 +2,8 @@
 # Orrery's side of undoing a bad update. greenboot runs the checks and does the rollback; this fills its gaps:
 #   arm             an update is waiting: start counting its starts now. greenboot only counts after its checks have
 #                   failed, so an update that dies before them would never be undone.
-#   settle          before the checks: if the boot menu gave up on an update, record which one
+#   settle          before the checks: use up one start if the boot menu doesn't, and if an update was given up on,
+#                   record which one
 #   deadline        an update that got stuck before the checks finished: restart, which uses up one start
 #   rejected        record the running version as rejected (called when its last start failed)
 #   update-allowed  fails only if the update on offer is definitely one this machine already rejected
@@ -18,6 +19,18 @@ log=$store/rejected.jsonl # one line for each rejected update, for the flight re
 get() { grub2-editenv "$env_file" list 2>/dev/null | sed -n "s/^$1=//p"; }
 # These services have their own view of the mounts, so this never leaves /boot writable for anything else.
 boot_writable() { [[ -w /boot ]] || mount -o remount,rw /boot; }
+# Some machines set up before we had greenboot have a boot menu that doesn't count starts. greenboot would then restart
+# forever, because it relies on the menu to count down. On those, lower the same variable from here, once per start.
+menu_counts() { grep -qs boot_counter /boot/grub2/grub.cfg; }
+count() {
+  local left
+  left=$(get boot_counter)
+  if menu_counts || [[ -e /run/orrery-start-counted || ! $left =~ ^[0-9]+$ || $left == 0 ]]; then return; fi
+  boot_writable
+  grub2-editenv "$env_file" set "boot_counter=$((left - 1))"
+  touch /run/orrery-start-counted
+  echo "The boot menu doesn't count starts, so counted this one. $((left - 1)) left."
+}
 digests() { bootc status --json | jq -r "$1 | .image.imageDigest // empty"; }
 
 # known digest   True only if the log definitely lists this digest. Lines that can't be read are skipped and mentioned.
@@ -59,6 +72,7 @@ case ${1:-} in
     echo "An update is waiting. It gets $starts starts to prove itself."
     ;;
   settle)
+    count
     next=$(get greenboot_next_deployment_id)
     [[ -n $next && $next != "$(digests '.status.booted // {}')" ]] || exit 0
     if digests '.status | .rollback, .staged, (.otherDeployments // [])[] | . // {}' | grep -qxF "$next"; then
@@ -72,8 +86,17 @@ case ${1:-} in
     fi
     ;;
   deadline)
-    [[ -n $(get greenboot_next_deployment_id) ]] || exit 0
+    next=$(get greenboot_next_deployment_id)
+    [[ -n $next ]] || exit 0
+    booted=$(digests '.status.booted // {}') || booted=
+    [[ -z $booted || $booted == "$next" ]] || exit 0 # already back on the version before
     case $(systemctl show -P ActiveState greenboot-healthcheck.service) in active | failed) exit 0 ;; esac
+    count
+    left=$(get boot_counter)
+    if ! menu_counts && [[ -n $left && $left -le 0 ]]; then
+      echo "A new update never finished starting. Going back to the version before."
+      bootc rollback
+    fi
     echo "A new update didn't finish starting in time. Restarting."
     sync
     systemctl --force reboot

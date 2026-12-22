@@ -5,7 +5,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 mkdir -p "$W/bin" "$W/boot" "$W/store"
-sed -e "s#/boot/grub2#$W/boot#g; s#/var/lib/orrery/boot-health#$W/store#; s#/run/orrery-failed-check#$W/failed#; s#\[\[ -w /boot \]\]#true#" \
+sed -e "s#/boot/grub2#$W/boot#g; s#/var/lib/orrery/boot-health#$W/store#; s#/run/orrery-failed-check#$W/failed#; s#/run/orrery-start-counted#$W/counted#g; s#\[\[ -w /boot \]\]#true#" \
   system_files/usr/libexec/orrery/boot-health > "$W/bh"
 cat > "$W/bin/grub2-editenv" <<'E'
 #!/usr/bin/env bash
@@ -16,7 +16,7 @@ case $2 in
   unset) sed -i "/^$3=/d" "$f" ;;
 esac
 E
-printf '#!/usr/bin/env bash\n[[ -s %s/status ]] && cat %s/status\n' "$W" "$W" > "$W/bin/bootc"
+printf '#!/usr/bin/env bash\nif [[ $1 == rollback ]]; then echo WENT-BACK; exit; fi\n[[ -s %s/status ]] && cat %s/status\n' "$W" "$W" > "$W/bin/bootc"
 printf '#!/usr/bin/env bash\n[[ -s %s/offered ]] && cat %s/offered\n' "$W" "$W" > "$W/bin/skopeo"
 printf '#!/usr/bin/env bash\nif [[ $1 == show ]]; then cat %s/health; else echo "RESTART"; fi\n' "$W" > "$W/bin/systemctl"
 chmod +x "$W"/bin/*
@@ -80,4 +80,20 @@ echo active > "$W/health"; bh deadline; want "Checks passed: no restart" 0 "" -
 [[ $got != *RESTART* ]] || failed=1
 vars; echo inactive > "$W/health"; bh deadline; want "No update: no restart" 0 "" -
 [[ $got != *RESTART* ]] || failed=1
+
+# A boot menu that doesn't count starts (no grub.cfg here, so none so far has).
+lacks() { if [[ $got == *"$1"* ]]; then echo "FAIL: it shouldn't have said $1"; failed=1; fi; }
+state E null A; echo failed > "$W/health"; rm -f "$W/counted"
+vars greenboot_next_deployment_id=sha256:E boot_counter=3 boot_success=0
+bh settle; want "The menu doesn't count: Linux uses up a start" 0 "2 left" "greenboot_next_deployment_id=sha256:E boot_success=0 boot_counter=2"
+bh settle; want "Only once per start" 0 "" "greenboot_next_deployment_id=sha256:E boot_success=0 boot_counter=2"
+echo activating > "$W/health"; rm "$W/counted"; vars greenboot_next_deployment_id=sha256:E boot_counter=2
+bh deadline; want "Stuck with a start left: restarts" 0 RESTART "greenboot_next_deployment_id=sha256:E boot_counter=1"; lacks WENT-BACK
+rm "$W/counted"; bh deadline; want "Stuck on the last start: goes back" 0 WENT-BACK "greenboot_next_deployment_id=sha256:E boot_counter=0"
+state A null E; bh deadline; want "Already back on the old version: no restart" 0 "" -; lacks RESTART
+rm "$W/counted"; bh settle; want "No starts left: the count stays at 0" 0 "" "greenboot_next_deployment_id=sha256:E boot_counter=0"
+echo 'decrement boot_counter' > "$W/boot/grub.cfg"; state E null A; vars greenboot_next_deployment_id=sha256:E boot_counter=2
+bh settle; want "The menu counts: Linux leaves the count alone" 0 "" "greenboot_next_deployment_id=sha256:E boot_counter=2"
+vars greenboot_next_deployment_id=sha256:E boot_counter=0
+bh deadline; want "The menu counts: it does the going back" 0 RESTART -; lacks WENT-BACK
 exit "$failed"
