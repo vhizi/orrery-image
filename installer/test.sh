@@ -35,11 +35,25 @@ shot() {
 }
 
 echo "Installing"
+last_size=
+idle=0
 start_vm install -drive file="$iso",media=cdrom,readonly=on -drive file="$work/answers.img",format=raw,if=virtio
 for minute in $(seq -w 1 40); do
   sleep 60
   kill -0 "$vm" 2>/dev/null || break
   shot "install-$minute"
+  # Give up early if nothing has been written to the disk for 8 minutes.
+  size=$(du -k "$work/disk.qcow2" | cut -f1)
+  if [[ $size == "$last_size" ]]; then
+    idle=$((idle + 1))
+    if ((idle >= 8)); then
+      echo "Stuck: nothing written to the disk for $idle minutes (${size} KB so far). See install-$minute.png" >&2
+      exit 1
+    fi
+  else
+    idle=0
+    last_size=$size
+  fi
 done
 if kill -0 "$vm" 2>/dev/null; then
   echo "The installer hadn't finished after 40 minutes" >&2

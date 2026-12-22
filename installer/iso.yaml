@@ -1,10 +1,12 @@
+# enforcing=0: the installer itself can't start with SELinux enforcing. It only affects the installer;
+# the installed system keeps its own setting.
 label: "Orrery-Installer"
 grub2:
   timeout: 5
   entries:
     - name: "Install Orrery"
-      linux: "/images/pxeboot/vmlinuz inst.stage2=hd:LABEL=Orrery-Installer inst.graphical rhgb quiet"
+      linux: "/images/pxeboot/vmlinuz inst.stage2=hd:LABEL=Orrery-Installer enforcing=0 inst.graphical rhgb quiet"
       initrd: "/images/pxeboot/initrd.img"
     - name: "Install Orrery (basic graphics)"
-      linux: "/images/pxeboot/vmlinuz inst.stage2=hd:LABEL=Orrery-Installer inst.graphical nomodeset"
+      linux: "/images/pxeboot/vmlinuz inst.stage2=hd:LABEL=Orrery-Installer enforcing=0 inst.graphical nomodeset"
       initrd: "/images/pxeboot/initrd.img"
