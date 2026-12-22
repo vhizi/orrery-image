@@ -3,5 +3,6 @@ Description=Give a new update 8 minutes to start
 DefaultDependencies=no
 
 [Timer]
-OnBootSec=8min
+# From when Orrery itself starts, not from power-on, so waiting at a disk password prompt doesn't count.
+OnActiveSec=8min
 AccuracySec=5s

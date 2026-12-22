@@ -5,6 +5,7 @@
 # switches to Orrery, so its boot menu is older than greenboot.
 # The updates (start, good, broken-service, stuck, crash, fixed) must be in a registry on this machine, at
 # localhost:5000/orrery:VERSION. GREENBOOT=off switches greenboot off first, to prove this test notices.
+# HELD=yes only tests a good update that's held for 9 minutes before Orrery itself starts, like at a disk password prompt.
 # Needs qemu, OVMF, socat, jq, skopeo, ssh and /dev/kvm.
 set -euo pipefail
 
@@ -196,6 +197,26 @@ undone() {
   shot "after-$bad"
   check "[$bad] The user is told" guest 'test -s /home/tester/.local/state/orrery/boot-health-told'
 }
+
+if [[ ${HELD:-no} == yes ]]; then
+  say "== 2. A good update, held for 9 minutes before Orrery itself starts =="
+  starts=$(guest 'journalctl --list-boots --no-pager -q | wc -l')
+  update held
+  settle "$before" 1200 || die "the good update didn't start"
+  sleep 60 # long enough for a wrongly timed restart to show
+  settle none 600 || die "the good update didn't stay up"
+  keep 2-held
+  held=$(($(guest systemctl show -P UserspaceTimestampMonotonic) / 1000000))
+  say "NOTE: Orrery itself started $held seconds after power-on"
+  check "[held] It really was held for 9 minutes" test "$held" -ge 540
+  check "[held] The good update stays" is "$(version)" held
+  check "[held] One start, and no restarts" is "$(($(guest 'journalctl --list-boots --no-pager -q | wc -l') - starts))" 1
+  health=$(guest "journalctl -u greenboot-healthcheck.service --since @$since_time -o cat --no-pager")
+  check "[held] The checks passed" is "$(grep -c 'health-check passed' <<< "$health")" 1
+  check "[held] No check failed" is "$(grep -cE 'Greenboot error|required script error' <<< "$health")" 0
+  check "[held] Nothing was rejected" guest 'test ! -e /var/lib/orrery/boot-health/rejected.jsonl'
+  exit "$failed"
+fi
 
 say "== 2. A good update, with no internet =="
 starts=$(guest 'journalctl --list-boots --no-pager -q | wc -l')

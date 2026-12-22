@@ -39,6 +39,7 @@ jobs:
           - {id: "new", name: "A new install", machine: new, greenboot: "on"}
           - {id: "existing", name: "Switched from Kinoite", machine: existing, greenboot: "on"}
           - {id: "off", name: "With greenboot off, the test must notice", machine: new, greenboot: "off"}
+          - {id: "held", name: "Held for 9 minutes before Orrery starts", machine: new, greenboot: "on", held: "yes"}
 
     steps:
       - name: Checkout
@@ -63,9 +64,11 @@ jobs:
           # Putting the base there first saves compressing it again for every version.
           sudo skopeo copy -q --dest-tls-verify=false "docker://${BASE%:*}@$digest" docker://localhost:5000/orrery:base
           sudo podman pull -q --tls-verify=false localhost:5000/orrery:base
-          versions=(start good fixed)
-          if [[ ${{ matrix.greenboot }} == on ]]; then versions+=(stuck crash); fi
-          versions+=(broken-service)
+          case ${{ matrix.id }} in
+            held) versions=(start held) ;;
+            off) versions=(start good broken-service) ;;
+            *) versions=(start good broken-service stuck crash fixed) ;;
+          esac
           for version in "${versions[@]}"; do
             sudo podman build -q --pull=never -f tests/boot-health/Containerfile --target "$version" \
               --build-arg BASE=localhost:5000/orrery:base --build-arg START=localhost:5000/orrery:start \
@@ -99,6 +102,7 @@ jobs:
         env:
           MACHINE: ${{ matrix.machine }}
           GREENBOOT: ${{ matrix.greenboot }}
+          HELD: ${{ matrix.held || 'no' }}
         run: |
           sudo podman rmi -af >/dev/null
           tests/boot-health.sh disk.qcow2 results
