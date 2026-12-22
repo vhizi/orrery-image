@@ -32,15 +32,16 @@ COPY installer/orrery.ks /usr/share/anaconda/interactive-defaults.ks
 COPY installer/labels.ks /usr/share/anaconda/post-scripts/orrery-labels.ks
 
 # Only install an Orrery signed with our key. These are the same rules the installed system uses for updates, so keep
-# the policy the same as in build_files/build.sh.
+# the policy the same as in build_files/build.sh. Fedora's own rules are in /usr/share; a file in /etc replaces them.
 COPY cosign.pub /etc/pki/containers/orrery.pub
 COPY system_files/etc/containers/registries.d/orrery.yaml /etc/containers/registries.d/orrery.yaml
-RUN jq '.transports.docker["ghcr.io/vhizi/orrery"] = [{ \
+RUN rules=/etc/containers/policy.json && [ -e $rules ] || rules=/usr/share/containers/policy.json && \
+    jq '.transports.docker["ghcr.io/vhizi/orrery"] = [{ \
           "type": "sigstoreSigned", \
           "keyPath": "/etc/pki/containers/orrery.pub", \
           "signedIdentity": {"type": "matchRepository"} \
-        }]' /etc/containers/policy.json > /tmp/policy.json && \
-    install -m644 /tmp/policy.json /etc/containers/policy.json && rm /tmp/policy.json && \
+        }]' "$rules" > /tmp/policy.json && \
+    install -Dm644 /tmp/policy.json /etc/containers/policy.json && rm /tmp/policy.json && \
     jq -e '.transports.docker["ghcr.io/vhizi/orrery"][0].type == "sigstoreSigned"' /etc/containers/policy.json
 
 # The rest is what Fedora's own tools normally do to make the installer start by itself.
