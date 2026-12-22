@@ -126,6 +126,10 @@ guest 'set -e
   lsblk -f; df -h /var' > "$out/1-grow-disk.txt" 2>&1 || die "couldn't grow the disk (see 1-grow-disk.txt)"
 # An ordinary account, as a real machine would have.
 guest "useradd -m -G wheel tester && echo 'tester:$password' | chpasswd"
+# Leave KDE's first-time setup as it would be after someone finished it: marked as done, and its automatic
+# sign-in removed. Only ever done in this throwaway machine, never in the image.
+guest 'touch /etc/plasma-setup-done && rm -f /etc/plasmalogin.conf.d/99-plasma-setup.conf /etc/sddm.conf.d/99-plasma-setup.conf' \
+  || die "couldn't mark KDE's first-time setup as done"
 record 1-kinoite
 shot 1-kinoite
 kinoite=$(field 1-kinoite .status.booted.ostree.checksum)
@@ -174,6 +178,10 @@ type_line "$password"
 for step in 1 2 3; do sleep 30; shot "3-orrery-signed-in-$((step * 30))s"; done
 guest 'loginctl list-sessions --no-pager; ps -eo user,comm | grep -E "kwin|plasma" | sort | uniq -c' \
   > "$out/3-orrery-session.txt" 2>&1 || true
+
+check "The desktop appears after signing in" \
+  guest 'pgrep -u tester -x plasmashell && pgrep -u tester -x kwin_wayland' > "$out/3-orrery-desktop.txt"
+tail -1 "$results"
 
 say "== 4. Are updates checked against Orrery's key? =="
 guest cat /etc/containers/policy.json > "$out/4-orrery-policy.json" || true
