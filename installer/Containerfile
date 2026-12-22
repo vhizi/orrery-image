@@ -2,6 +2,7 @@
 # It downloads Orrery while installing, so the machine needs internet and always gets the newest build.
 # Based on image-builder's documented example:
 # https://github.com/osbuild/image-builder/blob/main/doc/20-advanced/20-bootc/10-isos.md
+# Build it from the top of the repository: podman build -f installer/Containerfile .
 FROM quay.io/fedora/fedora-bootc:45
 
 RUN dnf install -qy \
@@ -24,11 +25,24 @@ RUN dnf install -qy \
 RUN mkdir -p /boot/efi && cp -ra /usr/lib/efi/*/*/EFI /boot/efi
 
 # The build tool has used both of these folders for its settings.
-COPY iso.yaml /usr/lib/image-builder/bootc/iso.yaml
-COPY iso.yaml /usr/lib/bootc-image-builder/iso.yaml
+COPY installer/iso.yaml /usr/lib/image-builder/bootc/iso.yaml
+COPY installer/iso.yaml /usr/lib/bootc-image-builder/iso.yaml
 
-COPY orrery.ks /usr/share/anaconda/interactive-defaults.ks
-COPY labels.ks /usr/share/anaconda/post-scripts/orrery-labels.ks
+COPY installer/orrery.ks /usr/share/anaconda/interactive-defaults.ks
+COPY installer/labels.ks /usr/share/anaconda/post-scripts/orrery-labels.ks
+
+# Only install an Orrery signed with our key. These are the same rules the installed system uses for updates, so keep
+# the policy the same as in build_files/build.sh. Fedora's own rules are in /usr/share; a file in /etc replaces them.
+COPY cosign.pub /etc/pki/containers/orrery.pub
+COPY system_files/etc/containers/registries.d/orrery.yaml /etc/containers/registries.d/orrery.yaml
+RUN rules=/etc/containers/policy.json && [ -e $rules ] || rules=/usr/share/containers/policy.json && \
+    jq '.transports.docker["ghcr.io/vhizi/orrery"] = [{ \
+          "type": "sigstoreSigned", \
+          "keyPath": "/etc/pki/containers/orrery.pub", \
+          "signedIdentity": {"type": "matchRepository"} \
+        }]' "$rules" > /tmp/policy.json && \
+    install -Dm644 /tmp/policy.json /etc/containers/policy.json && rm /tmp/policy.json && \
+    jq -e '.transports.docker["ghcr.io/vhizi/orrery"][0].type == "sigstoreSigned"' /etc/containers/policy.json
 
 # The rest is what Fedora's own tools normally do to make the installer start by itself.
 RUN echo "install:x:0:0:root:/root:/usr/libexec/anaconda/run-anaconda" >> /etc/passwd && \
