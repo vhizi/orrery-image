@@ -1,0 +1,89 @@
+---
+name: Test in a virtual machine
+# Moves a stock Fedora Kinoite virtual machine onto a published Orrery image and back again.
+# If everything passes, that exact image gets the known-good tag.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: The published tag to test
+        required: true
+        type: string
+      digest:
+        description: The digest that tag must have
+        required: true
+        type: string
+      known_good_tag:
+        description: The tag to give the image if it passes
+        required: true
+        type: string
+
+env:
+  KINOITE_URL: https://download.fedoraproject.org/pub/fedora/linux/releases/45/Kinoite/x86_64/images/Fedora-Kinoite-QCOW-45-1.4.x86_64.qcow2
+  KINOITE_SHA256: 9ec62e29464258487cb1b9a5f955add03eb8cc69f4500d85f13c0e8ac2b0322a
+
+jobs:
+  test:
+    name: Switch, start and go back
+    # Not 26.04: these tests were proven on 24.04
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Maximize build space
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+
+      - name: Install the virtual machine tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -qy qemu-system-x86 qemu-utils ovmf socat jq
+          sudo chmod 666 /dev/kvm
+
+      - name: Download Kinoite
+        run: |
+          set -euo pipefail
+          curl -fL --no-progress-meter --retry 3 -o kinoite.qcow2 "$KINOITE_URL"
+          echo "$KINOITE_SHA256  kinoite.qcow2" | sha256sum -c -
+
+      - name: Switch to Orrery and back
+        env:
+          ORRERY_TAG: ${{ inputs.tag }}
+          ORRERY_DIGEST: ${{ inputs.digest }}
+        run: tests/kinoite-switch.sh kinoite.qcow2 results
+
+      - name: Upload the screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vm-test
+          path: results
+          if-no-files-found: warn
+          retention-days: 14
+
+  promote:
+    name: Tag as known-good
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: write
+
+    steps:
+      - name: Tag the tested image
+        env:
+          IMAGE: docker://ghcr.io/vhizi/orrery
+          DIGEST: ${{ inputs.digest }}
+          KNOWN_GOOD: ${{ inputs.known_good_tag }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          skopeo login ghcr.io --username "${{ github.actor }}" --password-stdin <<< "$TOKEN"
+          # The same digest keeps the same signature, so nothing needs signing again.
+          skopeo copy --preserve-digests "$IMAGE@$DIGEST" "$IMAGE:$KNOWN_GOOD"
+          [[ $(skopeo inspect --format '{{.Digest}}' "$IMAGE:$KNOWN_GOOD") == "$DIGEST" ]]
+          echo "$KNOWN_GOOD is now $DIGEST"

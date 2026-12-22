@@ -218,6 +218,15 @@ generate-build-tags $target_image=image_name $tag=default_tag:
     BUILD_TAGS+=("${tag}")
     BUILD_TAGS+=("${tag}-${DATE}")
 
+    # Dated tags to go back to, such as 45-20261222 or bespoke-45-20261222 (45 is the Fedora version).
+    # A second build on the same day takes over that day's tag.
+    FEDORA=$(podman run --rm --entrypoint /usr/bin/rpm "${target_image}:${tag}" -E %fedora)
+    [[ "${FEDORA}" =~ ^[0-9]+$ ]]
+    case "${tag}" in
+        latest) BUILD_TAGS+=("${FEDORA}-${DATE}") ;;
+        bespoke) BUILD_TAGS+=("bespoke-${FEDORA}-${DATE}") ;;
+    esac
+
     echo "${BUILD_TAGS[@]}"
 
 # Tag Images

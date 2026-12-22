@@ -1,5 +1,7 @@
 ---
 name: Build container image
+# Nothing here deletes old images or tags, and nothing should: they are how we go back.
+# If a cleanup step is ever added, keep the last 10 dated tags, every known-good tag and their .sig tags.
 on:
   pull_request:
     branches:
@@ -43,6 +45,11 @@ jobs:
       contents: read
       packages: write
       id-token: write
+
+    outputs:
+      stream: ${{ steps.push-image.outputs.stream }}
+      digest: ${{ steps.push-image.outputs.digest }}
+      test_tag: ${{ steps.push-image.outputs.test_tag }}
 
     steps:
       # These stage versions are pinned by https://github.com/renovatebot/renovate
@@ -140,7 +147,11 @@ jobs:
 
           digest=$(< /tmp/digestfile)
 
+          test_tag=$(tr ' ' '\n' <<< "${ALIAS_TAGS}" | grep -xE "${DEFAULT_TAG}-[0-9]{8}-[0-9a-f]+")
+
           echo "digest=${digest}" >> $GITHUB_OUTPUT
+          echo "stream=${DEFAULT_TAG}" >> $GITHUB_OUTPUT
+          echo "test_tag=${test_tag}" >> $GITHUB_OUTPUT
 
       # This section is optional and only needs to be enabled if you plan on distributing
       # your project for others to consume. You will need to create a public and private key
@@ -166,3 +177,16 @@ jobs:
           # use old bundle format, so we can use newer cosign 3.X.X instead of 2.X.X
           cosign sign -y --new-bundle-format=false --use-signing-config=false --key env://COSIGN_PRIVATE_KEY ${IMAGE_REGISTRY}/${IMAGE_NAME}@${DIGEST}
 
+  # Tries the new image in a virtual machine. Only a pass earns the known-good tag.
+  known_good:
+    name: Known-good
+    needs: build_push
+    if: needs.build_push.outputs.stream == 'latest' || needs.build_push.outputs.stream == 'bespoke'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/vm-test.yml
+    with:
+      tag: ${{ needs.build_push.outputs.test_tag }}
+      digest: ${{ needs.build_push.outputs.digest }}
+      known_good_tag: ${{ needs.build_push.outputs.stream == 'bespoke' && 'bespoke-known-good' || 'known-good' }}
