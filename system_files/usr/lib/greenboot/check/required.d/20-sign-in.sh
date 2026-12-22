@@ -1,6 +1,6 @@
 #!/usr/bin/bash
-# The graphical sign-in service must start within 25 seconds, and still be running 3 seconds later.
-for _ in $(seq 25); do
+# The graphical sign-in service must start within a minute, and still be running 3 seconds later.
+for _ in $(seq 60); do
   if systemctl is-active --quiet display-manager.service; then
     sleep 3
     systemctl is-active --quiet display-manager.service && exit 0

@@ -94,6 +94,9 @@ qemu-system-x86_64 -machine q35,accel=kvm -cpu host -smp 4 -m 8G \
   -serial "file:$out/serial.log" -monitor "unix:$work/monitor,server,nowait" &
 vm=$!
 
+# slow on|off   Squeeze the machine's four processors onto one of the runner's, to act like a slow start.
+slow() { taskset -apc "$([[ $1 == on ]] && echo 0 || echo "0-$(($(nproc) - 1))")" "$vm" > /dev/null; }
+
 # prepare   For this throwaway machine only: a test account that has finished KDE's setup, permission to use the registry
 # on the test runner, and something of the user's that must survive.
 prepare() {
@@ -203,13 +206,26 @@ sleep 150
 shot 2-offline
 monitor "set_link net0 on"
 settle "$before" 300 || die "the good update didn't start"
-keep 2-good
 check "[good] It stays" is "$(version)" good
 check "[good] It took one start" is "$(($(guest 'journalctl --list-boots --no-pager -q | wc -l') - starts))" 1
 if [[ ${GREENBOOT:-on} == on ]]; then
+  # Undoing a good update is as bad as keeping a broken one. That was start 1, offline. Four more, two of them slow.
+  for start in 2 3 4 5; do
+    if ((start == 4)); then slow on; say "NOTE: starts 4 and 5 run on a quarter of the processor"; fi
+    restart 900 || die "the good update didn't start (start $start)"
+  done
+  slow off
+  health=$(guest "journalctl -u greenboot-healthcheck.service --since @$since_time -o cat --no-pager")
+  check "[good] Five starts, and no extra restarts" is "$(($(guest 'journalctl --list-boots --no-pager -q | wc -l') - starts))" 5
+  check "[good] The checks passed all five times" is "$(grep -c 'health-check passed' <<< "$health")" 5
+  check "[good] No check failed" is "$(grep -cE 'Greenboot error|required script error' <<< "$health")" 0
+  check "[good] It's still the good update" is "$(version)" good
+  check "[good] Nothing was rejected" guest 'test ! -e /var/lib/orrery/boot-health/rejected.jsonl'
   check "[good] The start-up checks passed" guest 'systemctl is-active greenboot-healthcheck.service'
   check "[good] The count is cleared" guest '! grub2-editenv /boot/grub2/grubenv list | grep -E "^(boot_counter|greenboot_next)"'
 fi
+
+keep 2-good
 
 if [[ ${GREENBOOT:-on} == off ]]; then
   say "== 3. With greenboot off, a broken update must NOT undo itself =="
