@@ -237,18 +237,31 @@ if [[ ${HELD:-no} == yes ]]; then
   exit "$failed"
 fi
 
-say "== 2. A good update, with no internet =="
+# No required check may depend on the internet. The network cable is out from before the start until well after the
+# checks have finished: longer than every wait in them, so a wrong check would fail, restart, and show up here.
+say "== 2. A good update, with the network cut for its whole first start =="
 starts=$(guest 'journalctl --list-boots --no-pager -q | wc -l')
 update good
-sleep 5
 monitor "set_link net0 off"
-sleep 150
+sleep 300
 shot 2-offline
+back_online=$(date +%s)
 monitor "set_link net0 on"
 settle "$before" 300 || die "the good update didn't start"
-if ! is "$(version)" good; then keep 2-good; die "[good] The good update was undone, so nothing after this would mean much"; fi
-say "PASS: [good] It stays"
-check "[good] It took one start" is "$(($(guest 'journalctl --list-boots --no-pager -q | wc -l') - starts))" 1
+if ! is "$(version)" good; then keep 2-good; die "[offline] The good update was undone, so nothing after this would mean much"; fi
+say "PASS: [offline] The good update stays"
+check "[offline] One start, and no restarts" is "$(($(guest 'journalctl --list-boots --no-pager -q | wc -l') - starts))" 1
+check "[offline] It really had no network until the cable went back in" \
+  is "$(guest "journalctl -b -u NetworkManager --until @$((back_online - 2)) --no-pager -q -o cat | grep -cE 'new lease|CONNECTED_GLOBAL'")" 0
+sleep 10
+check "[offline] And had one after that, so the line above means something" \
+  guest "journalctl -b -u NetworkManager --since @$((back_online - 2)) --no-pager -q -o cat | grep -qE 'new lease|CONNECTED_GLOBAL'"
+if [[ ${GREENBOOT:-on} == on ]]; then
+  offline=$(guest "journalctl -b -u greenboot-healthcheck.service --until @$back_online -o cat --no-pager -q")
+  check "[offline] The checks passed while the cable was out" is "$(grep -c 'health-check passed' <<< "$offline")" 1
+  check "[offline] No check failed" is "$(grep -cE 'Greenboot error|required script error' <<< "$offline")" 0
+  check "[offline] Nothing was rejected" guest 'test ! -e /var/lib/orrery/boot-health/rejected.jsonl'
+fi
 if [[ ${GREENBOOT:-on} == on ]]; then
   # Undoing a good update is as bad as keeping a broken one. That was start 1, offline. Four more, two of them slow.
   for start in 2 3 4 5; do

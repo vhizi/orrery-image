@@ -145,4 +145,9 @@ timer enabled active; want "Update timer running: passes" 0 "" -
 timer enabled job; want "Update timer waiting for the internet: passes" 0 "waiting to start" -
 timer enabled; want "Update timer neither running nor waiting: fails" 1 "is off" -
 timer active; want "Update timer switched off for next time: fails" 1 "is off" -
+
+# The rule: no required check may depend on the internet. This catches the obvious ways; tests/boot-health.sh proves it.
+online=$(grep -nEw 'curl|wget|ping|skopeo|podman|dig|nslookup|getent|nm-online|network-online|nmcli|bootc|rpm-ostree' \
+  system_files/usr/lib/greenboot/check/required.d/* | grep -vE ':[0-9]+:[[:space:]]*#')
+[[ -z $online ]]; code=$?; got=$online; want "No required check uses the internet" 0 "" -
 exit "$failed"
