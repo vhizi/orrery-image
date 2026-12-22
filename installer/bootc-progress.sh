@@ -38,6 +38,11 @@ show() {
       done_=$((now - start))
       ((done_ > total)) && done_=$total
       speed=$(((now - last) / (now_time > last_time ? now_time - last_time : 1) / 100000))
+      # The last few minutes are unpacking, with next to nothing coming in.
+      if ((speed == 0 && done_ > total / 100 * 95)); then
+        echo "downloaded. Now unpacking Orrery, which takes a few minutes."
+        continue
+      fi
       printf 'downloaded %s of about %s GB (%d.%d MB/s). This can take hours on a slow connection.\n' \
         "$(gb "$done_")" "$(gb "$total")" $((speed / 10)) $((speed % 10))
       last=$now last_time=$now_time
