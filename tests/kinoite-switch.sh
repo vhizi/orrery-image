@@ -187,8 +187,9 @@ if [[ -n ${ORRERY_DIGEST:-} ]]; then
   check "It is exactly the build being tested" is "$(field 3-orrery .status.booted.image.imageDigest)" "$ORRERY_DIGEST"
 fi
 check "It calls itself Orrery" guest 'grep -qx "PRETTY_NAME=\"Orrery\"" /usr/lib/os-release'
-check "Kinoite is still there to go back to" is "$(field 3-orrery .status.rollback.ostree.checksum)" "$kinoite"
-check "Kinoite is pinned" is "$(field 3-orrery .status.rollback.pinned)" true
+# It isn't always the next entry down: Bazzite's hardware setup restarts the machine, which adds a second Orrery entry.
+pinned='[.status | .rollback, (.otherDeployments // [])[] | select(. != null and .pinned) | .ostree.checksum] | first'
+check "Kinoite is still there to go back to, and pinned" is "$(field 3-orrery "$pinned")" "$kinoite"
 check "The graphical login started" guest 'systemctl is-active graphical.target display-manager.service'
 check "This start isn't treated as a first start" real_start
 # ran_ok name   The service was really started on this start, and ended without an error.
@@ -242,14 +243,13 @@ guest 'cat /root/orrery.pub > /etc/pki/containers/orrery.pub'
 record 4-before-rollback
 
 say "== 5. Back to Kinoite =="
-# bootc only goes back to container images, and stock Kinoite isn't one, so rpm-ostree has to do it.
-if guest bootc rollback > "$out/5-bootc-rollback.log" 2>&1; then
-  say "NOTE: bootc rollback worked"
-else
-  say "NOTE: bootc rollback was refused: $(tail -1 "$out/5-bootc-rollback.log")"
-  if guest rpm-ostree rollback > "$out/5-rollback.log" 2>&1; then say "PASS: rpm-ostree rollback"; else
-    cat "$out/5-rollback.log"; die "rpm-ostree rollback"; fi
-fi
+# Choose the pinned Kinoite, wherever it is in the list, as someone would in the boot menu.
+entry=$(guest rpm-ostree status --json | jq --arg k "$kinoite" '[.deployments[] | select(.staged | not)]
+  | map(.pinned and (.checksum == $k or ."base-checksum" == $k)) | index(true) // empty')
+[[ -n $entry ]] || die "the pinned Kinoite isn't in the list"
+say "The pinned Kinoite is entry $entry, counting from 0"
+if guest ostree admin set-default "$entry" > "$out/5-go-back.log" 2>&1; then say "PASS: chose the pinned Kinoite"; else
+  cat "$out/5-go-back.log"; die "couldn't choose the pinned Kinoite"; fi
 reboot_guest
 guest 'timeout 300 systemctl is-system-running --wait' || true
 sleep 20
