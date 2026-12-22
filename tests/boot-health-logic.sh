@@ -81,12 +81,13 @@ echo active > "$W/health"; bh deadline; want "Checks passed: no restart" 0 "" -
 vars; echo inactive > "$W/health"; bh deadline; want "No update: no restart" 0 "" -
 [[ $got != *RESTART* ]] || failed=1
 
-# A boot menu that doesn't count starts (no grub.cfg here, so none so far has).
+# A boot menu that doesn't count starts.
+echo 'blscfg' > "$W/boot/grub.cfg"
 lacks() { if [[ $got == *"$1"* ]]; then echo "FAIL: it shouldn't have said $1"; failed=1; fi; }
 state E null A; echo failed > "$W/health"; rm -f "$W/counted"
 vars greenboot_next_deployment_id=sha256:E boot_counter=3 boot_success=0
 bh settle; want "The menu doesn't count: Linux uses up a start" 0 "2 left" "greenboot_next_deployment_id=sha256:E boot_success=0 boot_counter=2"
-bh settle; want "Only once per start" 0 "" "greenboot_next_deployment_id=sha256:E boot_success=0 boot_counter=2"
+bh settle; want "Only once per start" 0 "left after this one: 2" "greenboot_next_deployment_id=sha256:E boot_success=0 boot_counter=2"
 echo activating > "$W/health"; rm "$W/counted"; vars greenboot_next_deployment_id=sha256:E boot_counter=2
 bh deadline; want "Stuck with a start left: restarts" 0 RESTART "greenboot_next_deployment_id=sha256:E boot_counter=1"; lacks WENT-BACK
 rm "$W/counted"; bh deadline; want "Stuck on the last start: goes back" 0 WENT-BACK "greenboot_next_deployment_id=sha256:E boot_counter=0"
@@ -96,4 +97,14 @@ echo 'decrement boot_counter' > "$W/boot/grub.cfg"; state E null A; vars greenbo
 bh settle; want "The menu counts: Linux leaves the count alone" 0 "" "greenboot_next_deployment_id=sha256:E boot_counter=2"
 vars greenboot_next_deployment_id=sha256:E boot_counter=0
 bh deadline; want "The menu counts: it does the going back" 0 RESTART -; lacks WENT-BACK
+# Decided from the menu itself at every start, and only on a definite answer.
+vars greenboot_next_deployment_id=sha256:E boot_counter=2; echo '# boot_counter is only mentioned' > "$W/boot/grub.cfg"
+rm -f "$W/counted"; bh settle; want "The menu changed to one that doesn't count: Linux counts" 0 "1 left" "greenboot_next_deployment_id=sha256:E boot_counter=1"
+for menu in missing empty; do
+  rm -f "$W/counted" "$W/boot/grub.cfg"; [[ $menu == missing ]] || : > "$W/boot/grub.cfg"
+  vars greenboot_next_deployment_id=sha256:E boot_counter=2
+  bh settle; want "The menu file is $menu: Linux leaves the count alone" 0 "Couldn't read" "greenboot_next_deployment_id=sha256:E boot_counter=2"
+  vars greenboot_next_deployment_id=sha256:E boot_counter=0
+  bh deadline; want "The menu file is $menu: no going back from Linux" 0 RESTART -; lacks WENT-BACK
+done
 exit "$failed"

@@ -151,6 +151,7 @@ update() {
   is "$(guest bootc status --json | jq -r .status.staged.image.imageDigest)" "$(digest "$1")" || die "'$1' isn't waiting"
   before=$(boot_id)
   since=$SECONDS
+  since_time=$(date +%s)
   guest systemctl reboot || true
 }
 sign_in() {
@@ -217,6 +218,15 @@ fi
 say "== 3. A required service fails =="
 update broken-service
 undone broken-service "orrery-test-broken.service isn't running."
+# The count starts at 3. One try per start leaves 2, 1, 0. If the boot menu and Linux both counted, numbers would be missing.
+left=$(guest "journalctl -u orrery-boot-settle.service --since @$since_time -o cat --no-pager" | sed -n 's/^Starts left after this one: //p' | xargs)
+check "[broken-service] Each failed start used up exactly one try" is "$left" "2 1 0"
+linux=$(guest "journalctl -u orrery-boot-settle.service --since @$since_time -o cat --no-pager" | grep -c "counted this one" || true)
+if [[ $menu_counts == yes ]]; then
+  check "[broken-service] Only the boot menu did the counting" is "$linux" 0
+else
+  check "[broken-service] Only Linux did the counting" is "$linux" 3
+fi
 
 say "== 4. It gets stuck before the checks =="
 update stuck

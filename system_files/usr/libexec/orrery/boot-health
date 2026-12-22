@@ -21,11 +21,21 @@ get() { grub2-editenv "$env_file" list 2>/dev/null | sed -n "s/^$1=//p"; }
 boot_writable() { [[ -w /boot ]] || mount -o remount,rw /boot; }
 # Some machines set up before we had greenboot have a boot menu that doesn't count starts. greenboot would then restart
 # forever, because it relies on the menu to count down. On those, lower the same variable from here, once per start.
-menu_counts() { grep -qs boot_counter /boot/grub2/grub.cfg; }
+# Only on those: this reads the menu itself every time, and true means it was read and definitely has no counter.
+# If both counted, a failed start would use up two tries.
+menu_lacks_counter() {
+  local menu
+  if ! menu=$(cat /boot/grub2/grub.cfg 2>/dev/null) || [[ -z $menu ]]; then
+    echo "Couldn't read the boot menu, so leaving the counting to it" >&2
+    return 1
+  fi
+  [[ $menu != *"decrement boot_counter"* ]]
+}
 count() {
   local left
   left=$(get boot_counter)
-  if menu_counts || [[ -e /run/orrery-start-counted || ! $left =~ ^[0-9]+$ || $left == 0 ]]; then return; fi
+  if [[ -e /run/orrery-start-counted || ! $left =~ ^[0-9]+$ || $left == 0 ]]; then return; fi
+  if ! menu_lacks_counter; then return; fi
   boot_writable
   grub2-editenv "$env_file" set "boot_counter=$((left - 1))"
   touch /run/orrery-start-counted
@@ -73,6 +83,8 @@ case ${1:-} in
     ;;
   settle)
     count
+    left=$(get boot_counter)
+    if [[ -n $left ]]; then echo "Starts left after this one: $left"; fi
     next=$(get greenboot_next_deployment_id)
     [[ -n $next && $next != "$(digests '.status.booted // {}')" ]] || exit 0
     if digests '.status | .rollback, .staged, (.otherDeployments // [])[] | . // {}' | grep -qxF "$next"; then
@@ -93,7 +105,7 @@ case ${1:-} in
     case $(systemctl show -P ActiveState greenboot-healthcheck.service) in active | failed) exit 0 ;; esac
     count
     left=$(get boot_counter)
-    if ! menu_counts && [[ -n $left && $left -le 0 ]]; then
+    if [[ -n $left && $left -le 0 ]] && menu_lacks_counter; then
       echo "A new update never finished starting. Going back to the version before."
       bootc rollback
     fi
