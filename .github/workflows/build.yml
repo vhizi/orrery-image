@@ -16,6 +16,9 @@ on:
       - '**/README.md'
       - 'DEVBOX.md'
       - 'devbox-check/**'
+      - 'installer/**'
+      - '.github/workflows/build-installer.yml'
+      - '.github/workflows/build-disk.yml'
   workflow_dispatch:
     inputs:
       stream:

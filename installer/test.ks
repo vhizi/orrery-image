@@ -7,7 +7,7 @@ network --bootproto=dhcp
 zerombr
 clearpart --all --initlabel --disklabel=gpt
 autopart --type=btrfs
-bootc --source-imgref registry:ghcr.io/vhizi/orrery:latest --target-imgref ghcr.io/vhizi/orrery:latest
+bootc --source-imgref registry:ghcr.io/vhizi/orrery:known-good --target-imgref ghcr.io/vhizi/orrery:known-good
 rootpw --lock
 user --name=tester --password=orrery-test --plaintext --groups=wheel
 poweroff
