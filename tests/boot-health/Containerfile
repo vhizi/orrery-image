@@ -1,0 +1,39 @@
+# Updates for the boot health test: a good one, and ones broken on purpose. They're made on the test runner, served
+# to its own virtual machine, and NEVER published.
+ARG BASE
+ARG START
+FROM scratch AS ctx
+COPY build_files /
+COPY system_files /system_files
+
+# The bespoke image as it is today, plus this branch's changes.
+FROM ${BASE} AS start
+RUN --mount=type=bind,from=ctx,source=/,target=/ctx --mount=type=tmpfs,dst=/tmp \
+    cp -af /ctx/system_files/. / && /ctx/boot-health.sh && echo start > /usr/share/orrery-test
+
+FROM ${START} AS good
+RUN echo good > /usr/share/orrery-test
+
+# An Orrery service that must run doesn't.
+FROM ${START} AS broken-service
+RUN printf '[Service]\nExecStart=/usr/bin/false\n[Install]\nWantedBy=multi-user.target\n' \
+      > /usr/lib/systemd/system/orrery-test-broken.service && \
+    touch /usr/lib/orrery/required-services.d/orrery-test-broken.service && \
+    echo broken-service > /usr/share/orrery-test
+
+# Linux starts, then gets stuck before the checks. The time limit is shorter here, only to keep the test quick.
+FROM ${START} AS stuck
+RUN printf '[Unit]\nBefore=greenboot-healthcheck.service orrery-boot-settle.service\n[Service]\nType=oneshot\nTimeoutStartSec=infinity\nExecStart=/usr/bin/sleep infinity\n' \
+      > /usr/lib/systemd/system/orrery-test-stuck.service && \
+    ln -s ../orrery-test-stuck.service /usr/lib/systemd/system/multi-user.target.wants/ && \
+    sed -i 's/^OnBootSec=.*/OnBootSec=90s/' /usr/lib/systemd/system/orrery-boot-deadline.timer && \
+    echo stuck > /usr/share/orrery-test
+
+# Linux itself crashes, because the first program it runs fails.
+FROM ${START} AS crash
+RUN echo crash > /usr/share/orrery-test && \
+    printf '#!/usr/bin/bash\nexit 1\n' > /usr/lib/systemd/systemd.new && chmod 755 /usr/lib/systemd/systemd.new && \
+    mv /usr/lib/systemd/systemd.new /usr/lib/systemd/systemd
+
+FROM ${START} AS fixed
+RUN echo fixed > /usr/share/orrery-test

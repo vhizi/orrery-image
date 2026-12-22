@@ -1,0 +1,8 @@
+[Unit]
+Description=Say once if an update was undone
+After=graphical-session.target
+ConditionPathExists=/var/lib/orrery/boot-health/rejected.jsonl
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/orrery/boot-health tell

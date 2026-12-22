@@ -1,3 +1,7 @@
 # mcelog doesn't support AMD processors. rasdaemon records hardware errors instead.
 disable mcelog.service
 enable rasdaemon.service
+# A bad update undoes itself (task 05 in the orrery repository).
+enable greenboot-healthcheck.service
+enable greenboot-set-rollback-trigger.service
+enable rpm-ostreed-automatic.timer

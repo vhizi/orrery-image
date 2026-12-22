@@ -1,0 +1,93 @@
+#!/usr/bin/bash
+# Orrery's side of undoing a bad update. greenboot runs the checks and does the rollback; this fills its gaps:
+#   arm             an update is waiting: start counting its starts now. greenboot only counts after its checks have
+#                   failed, so an update that dies before them would never be undone.
+#   settle          before the checks: if the boot menu gave up on an update, record which one
+#   deadline        an update that got stuck before the checks finished: restart, which uses up one start
+#   rejected        record the running version as rejected (called when its last start failed)
+#   update-allowed  fails if the update on offer is one this machine already rejected
+#   tell            tell the user, once, that an update was undone
+# It only sets the variables greenboot already uses. Never add our own code to the boot menu itself.
+set -euo pipefail
+
+starts=3
+env_file=/boot/grub2/grubenv
+store=/var/lib/orrery/boot-health
+log=$store/rejected.jsonl # one line for each rejected update, for the flight recorder
+
+get() { grub2-editenv "$env_file" list 2>/dev/null | sed -n "s/^$1=//p"; }
+# These services have their own view of the mounts, so this never leaves /boot writable for anything else.
+boot_writable() { [[ -w /boot ]] || mount -o remount,rw /boot; }
+digests() { bootc status --json | jq -r "$1 | .image.imageDigest // empty"; }
+
+# reject digest reason
+reject() {
+  mkdir -p "$store"
+  if [[ -f $log ]] && jq -e --arg d "$1" 'select(.digest == $d)' "$log" >/dev/null; then return; fi
+  jq -nc --arg d "$1" --arg r "$2" --arg t "$(date -u +%FT%TZ)" '{digest: $d, reason: $r, time: $t}' >> "$log"
+  echo "Rejected $1: $2"
+}
+
+case ${1:-} in
+  arm)
+    [[ -n $(digests '.status.staged // {}') ]] || exit 0
+    boot_writable
+    grub2-editenv "$env_file" set "boot_counter=$starts" boot_success=0
+    echo "An update is waiting. It gets $starts starts to prove itself."
+    ;;
+  settle)
+    next=$(get greenboot_next_deployment_id)
+    [[ -n $next && $next != "$(digests '.status.booted // {}')" ]] || exit 0
+    if digests '.status | .rollback, .staged, (.otherDeployments // [])[] | . // {}' | grep -qxF "$next"; then
+      reject "$next" "It didn't get as far as the start-up checks."
+    else
+      # TEMPORARY, for greenboot 0.16.7: the update was never installed, but greenboot would take that for a failure
+      # and roll back the version that works. Drop this when Fedora ships a greenboot with the fix.
+      boot_writable
+      for name in greenboot_next_deployment_id fallback boot_counter; do grub2-editenv "$env_file" unset "$name"; done
+      echo "The waiting update was never installed. Nothing to undo."
+    fi
+    ;;
+  deadline)
+    [[ -n $(get greenboot_next_deployment_id) ]] || exit 0
+    case $(systemctl show -P ActiveState greenboot-healthcheck.service) in active | failed) exit 0 ;; esac
+    echo "A new update didn't finish starting in time. Restarting."
+    sync
+    systemctl --force reboot
+    ;;
+  rejected)
+    left=$(get boot_counter)
+    [[ -n $(get greenboot_next_deployment_id) && -n $left && $left -le 0 ]] || exit 0
+    reject "$(digests '.status.booted // {}')" "$(cat /run/orrery-failed-check 2>/dev/null || echo 'A start-up check failed.')"
+    ;;
+  update-allowed)
+    [[ -s $log ]] || exit 0
+    image=$(bootc status --json | jq -r '.spec.image.image // empty')
+    [[ -n $image ]] || exit 0
+    # If this can't be looked up, let the updater try. It will meet the same problem and say so.
+    offered=$(timeout 60 skopeo inspect --format '{{.Digest}}' "docker://$image") || exit 0
+    if jq -e --arg d "$offered" 'select(.digest == $d)' "$log" >/dev/null; then
+      echo "Skipping $offered: this machine already undid it"
+      exit 1
+    fi
+    ;;
+  tell)
+    [[ -s $log ]] || exit 0
+    told=${XDG_STATE_HOME:-$HOME/.local/state}/orrery/boot-health-told
+    last=$(tail -1 "$log")
+    [[ $last != "$(cat "$told" 2>/dev/null || true)" ]] || exit 0
+    for _ in $(seq 30); do
+      if busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications \
+        org.freedesktop.Notifications Notify 'susssasa{sv}i' Orrery 0 system-software-update \
+        "Went back to the previous version" \
+        "The last update didn't start properly, so Orrery went back to the previous version." 0 0 -- 0; then
+        mkdir -p "${told%/*}"
+        printf '%s\n' "$last" > "$told"
+        exit 0
+      fi
+      sleep 2
+    done
+    exit 1
+    ;;
+  *) sed -n '2,/^set /p' "$0" | grep '^#' >&2; exit 2 ;;
+esac

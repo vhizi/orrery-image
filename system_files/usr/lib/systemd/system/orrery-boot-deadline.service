@@ -1,0 +1,7 @@
+[Unit]
+Description=Restart if a new update gets stuck while starting
+DefaultDependencies=no
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/orrery/boot-health deadline

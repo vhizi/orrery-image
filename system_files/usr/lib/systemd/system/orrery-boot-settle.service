@@ -1,0 +1,11 @@
+[Unit]
+Description=Work out what happened to the last update
+Before=greenboot-healthcheck.service
+RequiresMountsFor=/boot /var
+ConditionPathExists=/run/ostree-booted
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/orrery/boot-health settle
+PrivateMounts=yes

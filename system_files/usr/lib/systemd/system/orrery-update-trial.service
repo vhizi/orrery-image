@@ -1,0 +1,16 @@
+[Unit]
+Description=Count the starts of a waiting update
+Documentation=file:///usr/libexec/orrery/boot-health
+DefaultDependencies=no
+# Things stop in reverse order, so this acts before the update is put in place.
+After=ostree-finalize-staged.service
+Conflicts=final.target
+Before=final.target
+RequiresMountsFor=/boot
+ConditionPathExists=/run/ostree-booted
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStop=/usr/libexec/orrery/boot-health arm
+PrivateMounts=yes

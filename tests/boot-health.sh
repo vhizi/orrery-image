@@ -1,0 +1,234 @@
+#!/usr/bin/env bash
+# Does a bad update undo itself? Runs good and deliberately broken updates in a throwaway virtual machine.
+# Usage: tests/boot-health.sh path/to/kinoite.qcow2 output-folder
+# The updates (start, good, broken-service, stuck, crash, fixed) must be in a registry on this machine, at
+# localhost:5000/orrery:VERSION. GREENBOOT=off switches greenboot off first, to prove this test notices.
+# Needs qemu, OVMF, socat, jq, skopeo, ssh and /dev/kvm.
+set -euo pipefail
+
+base=$(realpath "$1")
+mkdir -p "$2"
+out=$(realpath "$2")
+work=$(mktemp -d "${WORKDIR:-$PWD}/vmtest.XXXXXX")
+results=$out/results.txt
+failed=0
+: > "$results"
+offered=10.0.2.2:5000/orrery:offered # how the virtual machine sees the registry
+
+say() { printf '[%4ds] %s\n' "$SECONDS" "$*" | tee -a "$results"; }
+check() {
+  local what=$1; shift
+  if "$@"; then say "PASS: $what"; else say "FAIL: $what"; failed=1; fi
+}
+die() { say "FAIL: $*"; exit 1; }
+is() { [[ $1 == "$2" ]] || { echo "  expected '$2', got '$1'"; return 1; }; }
+
+ssh-keygen -q -t ed25519 -N '' -C throwaway -f "$work/key"
+password=$(openssl rand -hex 6)
+guest() {
+  ssh -n -i "$work/key" -p 2222 -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
+    -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5 \
+    -o ServerAliveInterval=10 -o ServerAliveCountMax=3 root@127.0.0.1 "$@"
+}
+monitor() { echo "$1" | socat - "UNIX-CONNECT:$work/monitor" >/dev/null 2>&1 || true; }
+shot() { monitor "screendump $out/$1.png -f png"; sleep 1; }
+type_line() {
+  local i
+  for ((i = 0; i < ${#1}; i++)); do monitor "sendkey ${1:i:1}"; sleep 0.2; done
+  monitor "sendkey ret"
+}
+boot_id() { guest cat /proc/sys/kernel/random/boot_id 2>/dev/null || true; }
+version() { guest cat /usr/share/orrery-test 2>/dev/null || true; }
+digest() { skopeo inspect --tls-verify=false --format '{{.Digest}}' "docker://localhost:5000/orrery:$1"; }
+offer() { skopeo copy -q --preserve-digests --src-tls-verify=false --dest-tls-verify=false \
+  "docker://localhost:5000/orrery:$1" docker://localhost:5000/orrery:offered; }
+
+# settle old-start seconds   Wait for a start other than old-start that has finished, and is still there 20s later.
+settle() {
+  local old=$1 end=$((SECONDS + $2)) now= last=
+  while ((SECONDS < end)); do
+    kill -0 "$vm" 2>/dev/null || die "the virtual machine stopped"
+    now=$(guest 'case $(systemctl is-system-running) in running | degraded) cat /proc/sys/kernel/random/boot_id ;; esac' 2>/dev/null) || true
+    [[ -n $now && $now != "$old" && $now == "$last" ]] && return
+    last=$now
+    sleep 20
+  done
+  shot "not-settled-$SECONDS"
+  return 1
+}
+restart() { local id; id=$(boot_id); guest systemctl reboot || true; settle "$id" "${1:-600}"; }
+# keep name   Save what the running system knows about its starts.
+keep() {
+  guest 'for c in "cat /usr/share/orrery-test" "grub2-editenv /boot/grub2/grubenv list" "bootc status" \
+    "cat /var/lib/orrery/boot-health/rejected.jsonl" "journalctl --list-boots --no-pager" "cat /proc/cmdline" \
+    "systemctl --failed --no-pager" "cat /boot/grub2/custom.cfg"; do echo "### $c"; $c 2>&1; echo; done
+    echo "### health journal"; journalctl --no-pager -o short-iso -u "greenboot*" -u "orrery-*" -u rpm-ostreed-automatic' \
+    > "$out/$1.txt" 2>/dev/null || true
+}
+finish() {
+  local code=$?
+  set +e
+  shot last-screen
+  keep last
+  [[ -n ${vm:-} ]] && kill "$vm" 2>/dev/null
+  rm -rf "$work"
+  say "Finished with exit code $code"
+}
+trap finish EXIT
+
+qemu-img create -q -f qcow2 -F qcow2 -b "$base" "$work/disk.qcow2" 80G
+cp /usr/share/OVMF/OVMF_VARS_4M.fd "$work/vars.fd"
+sshd_on=$(printf '[Unit]\nWants=sshd.service\n' | base64 -w0)
+qemu-system-x86_64 -machine q35,accel=kvm -cpu host -smp 4 -m 8G \
+  -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+  -drive if=pflash,format=raw,file="$work/vars.fd" \
+  -drive file="$work/disk.qcow2",if=virtio,discard=unmap \
+  -nic user,id=net0,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:2222-:22 \
+  -device virtio-rng-pci -vga virtio -display none \
+  -smbios "type=11,value=io.systemd.credential.binary:ssh.authorized_keys.root=$(base64 -w0 < "$work/key.pub")" \
+  -smbios "type=11,value=io.systemd.credential.binary:systemd.unit-dropin.multi-user.target=$sshd_on" \
+  -serial "file:$out/serial.log" -monitor "unix:$work/monitor,server,nowait" &
+vm=$!
+
+say "== 1. From stock Kinoite to Orrery with the health check =="
+settle none 600 || die "Kinoite didn't start"
+guest 'set -e
+  part=$(findmnt -no SOURCE /var | sed "s/\[.*//"); disk=/dev/$(lsblk -no PKNAME "$part"); num=${part##*[!0-9]}
+  echo ", +" | sfdisk --no-reread --force -N "$num" "$disk"; partx -u "$disk"
+  case $(findmnt -no FSTYPE /var) in
+    btrfs) btrfs filesystem resize max /var ;; xfs) xfs_growfs /var ;; ext4) resize2fs "$part" ;;
+  esac' > "$out/grow-disk.txt" 2>&1 || die "couldn't grow the disk"
+# All of this is for this throwaway machine only: a real first start, a test account that has finished KDE's setup,
+# and permission to use the registry on the test runner.
+guest "set -e
+  rm -f /boot/ignition.firstboot
+  rpm-ostree kargs --delete-if-present=ignition.firstboot --delete-if-present=systemd.condition-first-boot=true
+  useradd -m -G wheel tester; echo 'tester:$password' | chpasswd
+  touch /etc/plasma-setup-done
+  rm -f /etc/plasmalogin.conf.d/99-plasma-setup.conf /etc/sddm.conf.d/99-plasma-setup.conf
+  printf '[[registry]]\nlocation = \"10.0.2.2:5000\"\ninsecure = true\n' > /etc/containers/registries.conf.d/99-test.conf
+  echo 'my settings' > /etc/orrery-test-setting
+  echo 'my file' > /home/tester/keep.txt; chown tester: /home/tester/keep.txt" > "$out/prepare.txt" 2>&1 \
+  || die "couldn't prepare Kinoite (see prepare.txt)"
+restart || die "Kinoite didn't restart"
+offer start
+guest "bootc switch $offered" > "$out/switch.txt" 2>&1 || die "couldn't switch (see switch.txt)"
+restart || die "Orrery didn't start"
+keep 1-start
+shot 1-start
+check "The starting version is running" is "$(version)" start
+check "This start isn't treated as a first start" guest '! grep -Eq "ignition.firstboot|condition-first-boot" /proc/cmdline'
+check "The start-up checks passed" guest 'systemctl is-active greenboot-healthcheck.service'
+check "This boot menu can count starts" guest 'cat /boot/grub2/grub.cfg /boot/grub2/custom.cfg 2>/dev/null | grep -q "decrement boot_counter"'
+if [[ ${GREENBOOT:-on} == off ]]; then
+  say "NOTE: greenboot and Orrery's own part are switched off for this run"
+  guest 'systemctl mask greenboot-healthcheck.service greenboot-set-rollback-trigger.service orrery-update-trial.service \
+    orrery-boot-settle.service orrery-boot-deadline.timer && systemctl stop orrery-boot-deadline.timer' || die "couldn't switch it off"
+fi
+
+# update version   Install it the way a machine would, and restart into it.
+update() {
+  offer "$1"
+  guest 'bootc upgrade' > "$out/update-$1.txt" 2>&1 || die "couldn't install '$1' (see update-$1.txt)"
+  is "$(guest bootc status --json | jq -r .status.staged.image.imageDigest)" "$(digest "$1")" || die "'$1' isn't waiting"
+  before=$(boot_id)
+  since=$SECONDS
+  guest systemctl reboot || true
+}
+sign_in() {
+  type_line "$password"
+  sleep 60
+  guest 'pgrep -u tester -x plasmashell && pgrep -u tester -x kwin_wayland' >/dev/null
+}
+# undone version reason   Everything that must be true after that update undid itself, with nobody helping.
+undone() {
+  local bad=$1 bad_digest end=$((SECONDS + 1200))
+  bad_digest=$(digest "$bad")
+  while ((SECONDS < end)); do
+    settle "$before" 120 && [[ $(version) == good ]] && break
+  done
+  say "Took $((SECONDS - since)) seconds from restarting into '$bad'"
+  keep "after-$bad"
+  check "[$bad] It went back by itself" is "$(version)" good
+  check "[$bad] To exactly the version from before" \
+    is "$(guest bootc status --json | jq -r .status.booted.image.imageDigest)" "$(digest good)"
+  check "[$bad] The version that works is what starts next time" \
+    is "$(guest bootc status --json | jq -r .status.rollbackQueued)" false
+  check "[$bad] The start-up checks passed" guest 'systemctl is-active greenboot-healthcheck.service'
+  check "[$bad] The count is cleared" guest '! grub2-editenv /boot/grub2/grubenv list | grep -E "^(boot_counter|greenboot_next)"'
+  check "[$bad] The reason is recorded" \
+    guest "grep $bad_digest /var/lib/orrery/boot-health/rejected.jsonl | grep -F '$2'"
+  check "[$bad] Settings are unchanged" guest 'grep -qx "my settings" /etc/orrery-test-setting'
+  check "[$bad] The user's file is unchanged" guest 'grep -qx "my file" /home/tester/keep.txt'
+  check "[$bad] The update timer is on" guest 'systemctl is-active rpm-ostreed-automatic.timer'
+  guest 'systemctl start rpm-ostreed-automatic.service' || true
+  check "[$bad] The automatic updater doesn't install it again" \
+    is "$(guest bootc status --json | jq -r '.status.staged.image.imageDigest // "nothing waiting"')" "nothing waiting"
+  check "[$bad] Signing in reaches the desktop" sign_in
+  shot "after-$bad"
+  check "[$bad] The user is told" guest 'test -s /home/tester/.local/state/orrery/boot-health-told'
+}
+
+say "== 2. A good update, with no internet =="
+update good
+sleep 5
+monitor "set_link net0 off"
+sleep 150
+shot 2-offline
+monitor "set_link net0 on"
+settle "$before" 300 || die "the good update didn't start"
+keep 2-good
+check "[good] It stays" is "$(version)" good
+check "[good] It took one start" is "$(guest 'journalctl --list-boots --no-pager -q | tail -1 | cut -c1-3 | xargs; journalctl -u greenboot-healthcheck --no-pager -b -1 -q | grep -c "health-check passed"' | tail -1)" 1
+if [[ ${GREENBOOT:-on} == on ]]; then
+  check "[good] The start-up checks passed" guest 'systemctl is-active greenboot-healthcheck.service'
+  check "[good] The count is cleared" guest '! grub2-editenv /boot/grub2/grubenv list | grep -E "^(boot_counter|greenboot_next)"'
+fi
+
+if [[ ${GREENBOOT:-on} == off ]]; then
+  say "== 3. With greenboot off, a broken update must NOT undo itself =="
+  update broken-service
+  settle "$before" 600 || true
+  sleep 60
+  keep after-broken-service
+  check "Without greenboot, the broken update is still running" is "$(version)" broken-service
+  exit "$failed"
+fi
+
+say "== 3. A required service fails =="
+update broken-service
+undone broken-service "orrery-test-broken.service isn't running."
+
+say "== 4. It gets stuck before the checks =="
+update stuck
+undone stuck "It didn't get as far as the start-up checks."
+
+say "== 5. Linux itself crashes =="
+update crash
+undone crash "It didn't get as far as the start-up checks."
+
+say "== 6. A newer, fixed version =="
+offer fixed
+check "The automatic updater still installs newer versions" guest 'systemctl start rpm-ostreed-automatic.service'
+check "The fixed version is waiting" is "$(guest bootc status --json | jq -r .status.staged.image.imageDigest)" "$(digest fixed)"
+restart || die "the fixed version didn't start"
+check "The fixed version is running" is "$(version)" fixed
+
+say "== 7. A check fails with no update behind it =="
+guest 'printf "#!/usr/bin/bash\nexit 1\n" > /etc/greenboot/check/required.d/99-test.sh; chmod +x /etc/greenboot/check/required.d/99-test.sh'
+starts=$(guest 'journalctl --list-boots --no-pager -q | wc -l')
+id=$(boot_id)
+guest systemctl reboot || true
+sleep 240
+settle "$id" 420 || true
+id=$(boot_id)
+sleep 90
+check "It doesn't restart forever" is "$(boot_id)" "$id"
+say "It restarted $(($(guest 'journalctl --list-boots --no-pager -q | wc -l') - starts)) times before stopping"
+check "It doesn't roll back" is "$(version)" fixed
+check "The sign-in screen is still there" guest 'systemctl is-active display-manager.service'
+keep 7-no-update
+guest 'rm /etc/greenboot/check/required.d/99-test.sh'
+restart || die "it didn't start after the check was fixed"
+say "NOTE: after the check is fixed and the machine restarts, it runs: $(version)"
+exit "$failed"
