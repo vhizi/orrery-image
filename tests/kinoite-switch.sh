@@ -124,6 +124,16 @@ guest 'set -e
     ext4) resize2fs "$part" ;;
   esac
   lsblk -f; df -h /var' > "$out/1-grow-disk.txt" 2>&1 || die "couldn't grow the disk (see 1-grow-disk.txt)"
+# This ready-made disk treats every start as its first, which resets services to their defaults each time and hides
+# what a real machine would run. Take that setting away, in this throwaway machine only, never in the image.
+guest 'cat /proc/cmdline; ls -la /boot/ignition.firstboot; rpm-ostree kargs' > "$out/1-first-start-setting.txt" 2>&1 || true
+guest 'rm -f /boot/ignition.firstboot && rpm-ostree kargs --delete-if-present=ignition.firstboot \
+  --delete-if-present=systemd.condition-first-boot=true' \
+  >> "$out/1-first-start-setting.txt" 2>&1 || die "couldn't remove the first-start setting"
+reboot_guest
+guest 'timeout 300 systemctl is-system-running --wait' || true
+real_start() { guest '! grep -Eq "ignition.firstboot|condition-first-boot" /proc/cmdline'; }
+real_start || die "Kinoite still treats every start as its first"
 # An ordinary account, as a real machine would have.
 guest "useradd -m -G wheel tester && echo 'tester:$password' | chpasswd"
 # Leave KDE's first-time setup as it would be after someone finished it: marked as done, and its automatic
@@ -159,8 +169,18 @@ record 2-switched
 say "== 3. Orrery =="
 reboot_guest
 record 3-orrery-early
-for step in 1 2 3 4 5 6; do shot "3-orrery-$((step * 20))s"; sleep 20; done
-guest 'timeout 300 systemctl is-system-running --wait' || true
+# Bazzite's hardware setup restarts the machine once, after saving start-up settings. So wait until the machine has
+# finished starting, and is still on that same start 20 seconds later.
+settled= now=
+for ((step = 1; step <= 36; step++)); do
+  ((step <= 6)) && shot "3-orrery-$((step * 20))s"
+  sleep 20
+  kill -0 "$vm" 2>/dev/null || die "the virtual machine stopped"
+  now=$(guest 'case $(systemctl is-system-running) in running | degraded) cat /proc/sys/kernel/random/boot_id ;; esac' 2>/dev/null) || true
+  ((step >= 6)) && [[ -n $now && $now == "$settled" ]] && break
+  settled=$now
+done
+[[ -n $now && $now == "$settled" ]] || die "Orrery didn't finish starting within 12 minutes"
 record 3-orrery
 check "Orrery is the running system" is "$(field 3-orrery .status.booted.image.image.image)" "$image:$tag"
 if [[ -n ${ORRERY_DIGEST:-} ]]; then
@@ -170,6 +190,26 @@ check "It calls itself Orrery" guest 'grep -qx "PRETTY_NAME=\"Orrery\"" /usr/lib
 check "Kinoite is still there to go back to" is "$(field 3-orrery .status.rollback.ostree.checksum)" "$kinoite"
 check "Kinoite is pinned" is "$(field 3-orrery .status.rollback.pinned)" true
 check "The graphical login started" guest 'systemctl is-active graphical.target display-manager.service'
+check "This start isn't treated as a first start" real_start
+# ran_ok name   The service was really started on this start, and ended without an error.
+ran_ok() {
+  guest "systemctl show -p ActiveState,Result,ExecMainStatus,ConditionResult $1
+    [ \"\$(systemctl show -P Result $1)\" = success ] && [ \"\$(systemctl show -P ExecMainStartTimestampMonotonic $1)\" -gt 0 ] \
+    && [ \"\$(systemctl show -P ExecMainStatus $1)\" = 0 ]"
+}
+# The first two are Bazzite's own, so the bespoke image doesn't have them.
+if [[ $tag == bespoke* ]]; then
+  timer=rpm-ostreed-automatic.timer
+else
+  timer=uupd.timer
+  check "Bazzite's hardware setup ran without errors" ran_ok bazzite-hardware-setup.service
+  check "Bazzite's hardware setup finished its work" \
+    guest '[ "$(cat /etc/bazzite/hws_version)" = "$(sed -n "s/^HWS_VER=//p" /usr/libexec/bazzite-hardware-setup)" ]'
+  check "The start-up health check ran without errors" ran_ok greenboot-healthcheck.service
+fi
+check "The automatic update timer is running ($timer)" guest "systemctl is-active $timer && systemctl is-enabled $timer"
+guest 'systemctl list-timers --all --no-pager; journalctl --no-pager -u bazzite-hardware-setup -u greenboot-healthcheck' \
+  > "$out/3-orrery-services.txt" 2>&1 || true
 say "Failed services: $(guest 'systemctl --failed --plain --no-legend' | awk '{print $1}' | xargs)"
 say "Signature setting on the running system: $(field 3-orrery '.status.booted.image.image.signature | tojson')"
 
