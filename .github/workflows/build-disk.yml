@@ -1,27 +1,10 @@
 ---
-name: Build disk images
+name: Build disk images (retired)
+# RETIRED: replaced by build-installer.yml. Its build tool can't make an installer for Bazzite 45.
+# Kept for reference only. GitHub needs some trigger here, so the job itself is switched off below.
 
 on:
   workflow_dispatch:
-    inputs:
-      upload-to-s3:
-        description: "Upload to S3"
-        required: false
-        default: false
-        type: boolean
-      platform:
-        required: true
-        type: choice
-        options:
-          - amd64
-          - arm64
-  pull_request:
-    branches:
-      - main
-    paths:
-      - './disk_config/disk.toml'
-      - './disk_config/iso-kde.toml'
-      - './.github/workflows/build-disk.yml'
 
 env:
   IMAGE_NAME: orrery # the image build.yml publishes, keep in sync with image-template.env
@@ -36,6 +19,7 @@ concurrency:
 jobs:
   build:
     name: Build disk images
+    if: false # retired
     runs-on: ${{ inputs.platform == 'amd64' && 'ubuntu-26.04' || 'ubuntu-26.04-arm' }}
     strategy:
       fail-fast: false
