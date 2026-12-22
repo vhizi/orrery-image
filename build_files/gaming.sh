@@ -5,7 +5,17 @@ set -ouex pipefail
 # On the Bazzite fallback these are already there, from Bazzite's own sources, so leave them alone.
 if ! rpm -q steam; then
   # RPM Fusion supplies Steam only, and is switched off again below.
-  dnf5 -y install "https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm"
+  # This package decides which keys and servers RPM Fusion's other packages come from, so check it's signed with their
+  # key before installing it. The key is in our repository, with its fingerprint: 79BDB88F9BBF73910FD4095B6A2AF96194843C65
+  # The check uses a key list of its own, so no other key the system trusts will do, and it must have a signature.
+  release=/tmp/rpmfusion-nonfree-release.rpm
+  curl -fsSL --retry 3 -o "$release" \
+    "https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm"
+  keys=$(mktemp -d)
+  rpmkeys --dbpath "$keys" --import /ctx/keys/rpmfusion-nonfree-2020.asc
+  rpmkeys --dbpath "$keys" --define '_pkgverify_level signature' -K -v "$release"
+  dnf5 -y install "$release"
+  rm -r "$keys" "$release"
 
   # Steam needs 32-bit graphics drivers of exactly the same version as the 64-bit ones in the base.
   mesa=$(rpm -q --qf '%{VERSION}-%{RELEASE}' mesa-dri-drivers)

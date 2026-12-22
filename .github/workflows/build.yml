@@ -4,6 +4,8 @@ name: Build container image
 # Nothing here deletes old images or tags, and nothing should: they are how we go back.
 # If a cleanup step is ever added, keep the last 10 dated tags, every known-good tag and their .sig tags.
 on:
+  # Every day, bespoke-daily.yml on the main branch starts this, because GitHub only runs schedules from there.
+  workflow_dispatch:
   push:
     branches:
       - bespoke
