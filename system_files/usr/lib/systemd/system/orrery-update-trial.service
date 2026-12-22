@@ -4,6 +4,9 @@ Documentation=file:///usr/libexec/orrery/boot-health
 DefaultDependencies=no
 # Things stop in reverse order, so this acts before the update is put in place.
 After=ostree-finalize-staged.service
+# greenboot writes to the same settings file at shutdown. Two writers at once lose one of the writes, and a lost one
+# means a bad update is never undone. This order makes greenboot finish first.
+Before=greenboot-set-rollback-trigger.service
 Conflicts=final.target
 Before=final.target
 RequiresMountsFor=/boot

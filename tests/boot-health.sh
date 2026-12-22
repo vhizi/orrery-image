@@ -13,6 +13,9 @@ base=$(realpath "$1")
 mkdir -p "$2"
 out=$(realpath "$2")
 machine=${MACHINE:?set it to new or existing}
+# SCENARIO: which update to test after the good one: good (many starts), broken-service, stuck, crash, or later (a newer
+# version, then a failure with no update behind it). Each has its own machine, so one failure can't confuse the next.
+scenario=${SCENARIO:-good}
 work=$(mktemp -d "${WORKDIR:-$PWD}/vmtest.XXXXXX")
 results=$out/results.txt
 failed=0
@@ -191,8 +194,10 @@ undone() {
     is "$(guest bootc status --json | jq -r .status.rollbackQueued)" false
   check "[$bad] The start-up checks passed" guest 'systemctl is-active greenboot-healthcheck.service'
   check "[$bad] The count is cleared" guest '! grub2-editenv /boot/grub2/grubenv list | grep -E "^(boot_counter|greenboot_next)"'
+  check "[$bad] No write to the boot settings was lost" \
+    is "$(guest "journalctl --since @$since_time --no-pager -q -o cat | grep -cE 'Failed to (un)?set grubenv|start the count'")" 0
   check "[$bad] The reason is recorded" \
-    guest "grep $bad_digest /var/lib/orrery/boot-health/rejected.jsonl | grep -F '$2'"
+    is "$(guest cat /var/lib/orrery/boot-health/rejected.jsonl | jq -r --arg d "$bad_digest" 'select(.digest == $d) | .reason')" "$2"
   check "[$bad] Settings are unchanged" guest 'grep -qx "my settings" /etc/orrery-test-setting'
   check "[$bad] The user's file is unchanged" guest 'grep -qx "my file" /home/tester/keep.txt'
   check "[$bad] The update timer is on" guest 'systemctl is-active rpm-ostreed-automatic.timer'
@@ -239,6 +244,12 @@ fi
 
 # No required check may depend on the internet. The network cable is out from before the start until well after the
 # checks have finished: longer than every wait in them, so a wrong check would fail, restart, and show up here.
+if [[ $scenario != good && ${GREENBOOT:-on} == on ]]; then
+  say "== 2. A good update =="
+  update good
+  settle "$before" 900 || die "the good update didn't start"
+  is "$(version)" good || die "the good update was undone"
+else
 say "== 2. A good update, with the network cut for its whole first start =="
 starts=$(guest 'journalctl --list-boots --no-pager -q | wc -l')
 update good
@@ -279,7 +290,9 @@ if [[ ${GREENBOOT:-on} == on ]]; then
   check "[good] The count is cleared" guest '! grub2-editenv /boot/grub2/grubenv list | grep -E "^(boot_counter|greenboot_next)"'
 fi
 
+fi
 keep 2-good
+if [[ $scenario == good && ${GREENBOOT:-on} == on ]]; then exit "$failed"; fi
 
 if [[ ${GREENBOOT:-on} == off ]]; then
   say "== 3. With greenboot off, a broken update must NOT undo itself =="
@@ -291,6 +304,8 @@ if [[ ${GREENBOOT:-on} == off ]]; then
   exit "$failed"
 fi
 
+case $scenario in
+broken-service)
 say "== 3. A required service fails =="
 update broken-service
 undone broken-service "orrery-test-broken.service isn't running."
@@ -304,27 +319,33 @@ else
   check "[broken-service] Only Linux did the counting" is "$linux" 3
 fi
 
-say "== 4. It gets stuck before the checks =="
+;;
+stuck)
+say "== 3. It gets stuck before the checks =="
 update stuck
 undone stuck "It didn't get as far as the start-up checks."
 
+;;
+crash)
 if [[ $menu_counts == yes ]]; then
-  say "== 5. Linux itself crashes =="
+  say "== 3. Linux itself crashes =="
   update crash
   undone crash "It didn't get as far as the start-up checks."
 else
   # Only the boot menu can go back from this, and we don't add our own code to it.
-  say "NOTE: 5. Not tested: on this machine, an update whose Linux crashes is NOT undone. Choose the old version by hand."
+  say "NOTE: 3. Not tested: on this machine, an update whose Linux crashes is NOT undone. Choose the old version by hand."
 fi
 
-say "== 6. A newer, fixed version =="
+;;
+later)
+say "== 3. A newer, fixed version =="
 offer fixed
 check "The automatic updater still installs newer versions" guest 'systemctl start rpm-ostreed-automatic.service'
 check "The fixed version is waiting" is "$(guest bootc status --json | jq -r .status.staged.image.imageDigest)" "$(digest fixed)"
 restart || die "the fixed version didn't start"
 check "The fixed version is running" is "$(version)" fixed
 
-say "== 7. A check fails with no update behind it =="
+say "== 4. A check fails with no update behind it =="
 guest 'printf "#!/usr/bin/bash\nexit 1\n" > /etc/greenboot/check/required.d/99-test.sh; chmod +x /etc/greenboot/check/required.d/99-test.sh'
 starts=$(guest 'journalctl --list-boots --no-pager -q | wc -l')
 id=$(boot_id)
@@ -340,5 +361,9 @@ check "The sign-in screen is still there" guest 'systemctl is-active display-man
 keep 7-no-update
 guest 'rm /etc/greenboot/check/required.d/99-test.sh'
 restart || die "it didn't start after the check was fixed"
-say "NOTE: after the check is fixed and the machine restarts, it runs: $(version)"
+check "After the check is fixed and it restarts, it's still the same version" is "$(version)" fixed
+check "And its checks pass" guest 'systemctl is-active greenboot-healthcheck.service'
+;;
+*) die "unknown scenario: $scenario" ;;
+esac
 exit "$failed"

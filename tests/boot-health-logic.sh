@@ -150,4 +150,8 @@ timer active; want "Update timer switched off for next time: fails" 1 "is off" -
 online=$(grep -nEw 'curl|wget|ping|skopeo|podman|dig|nslookup|getent|nm-online|network-online|nmcli|bootc|rpm-ostree' \
   system_files/usr/lib/greenboot/check/required.d/* | grep -vE ':[0-9]+:[[:space:]]*#')
 [[ -z $online ]]; code=$?; got=$online; want "No required check uses the internet" 0 "" -
+
+vars boot_counter=0 boot_success=0; bh tidy; want "Gave up with no update behind it: the count is cleared" 0 "Staying" "boot_success=0"
+vars boot_counter=0 greenboot_next_deployment_id=sha256:E; bh tidy; want "Gave up on an update: the count is left for greenboot" 0 "" "boot_counter=0 greenboot_next_deployment_id=sha256:E"
+vars boot_counter=2; bh tidy; want "Tries left: the count is left alone" 0 "" "boot_counter=2"
 exit "$failed"

@@ -31,15 +31,23 @@ jobs:
   test:
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {id: "new", name: "A new install", machine: new, greenboot: "on"}
-          - {id: "existing", name: "Switched from Kinoite", machine: existing, greenboot: "on"}
-          - {id: "off", name: "With greenboot off, the test must notice", machine: new, greenboot: "off"}
-          - {id: "held", name: "Held before Orrery starts, and at a password prompt", machine: new, greenboot: "on", held: "yes"}
+          - {id: "new-good", name: "New install: good update, 5 starts", machine: new, scenario: good, versions: "good", greenboot: "on"}
+          - {id: "new-broken-service", name: "New install: a service fails", machine: new, scenario: broken-service, versions: "good broken-service", greenboot: "on"}
+          - {id: "new-stuck", name: "New install: gets stuck", machine: new, scenario: stuck, versions: "good stuck", greenboot: "on"}
+          - {id: "new-crash", name: "New install: Linux crashes", machine: new, scenario: crash, versions: "good crash", greenboot: "on"}
+          - {id: "new-later", name: "New install: newer version, then a failed check", machine: new, scenario: later, versions: "good fixed", greenboot: "on"}
+          - {id: "existing-good", name: "Switched from Kinoite: good update, 5 starts", machine: existing, scenario: good, versions: "good", greenboot: "on"}
+          - {id: "existing-broken-service", name: "Switched from Kinoite: a service fails", machine: existing, scenario: broken-service, versions: "good broken-service", greenboot: "on"}
+          - {id: "existing-stuck", name: "Switched from Kinoite: gets stuck", machine: existing, scenario: stuck, versions: "good stuck", greenboot: "on"}
+          - {id: "existing-crash", name: "Switched from Kinoite: Linux crashes", machine: existing, scenario: crash, versions: "good crash", greenboot: "on"}
+          - {id: "existing-later", name: "Switched from Kinoite: newer version, then a failed check", machine: existing, scenario: later, versions: "good fixed", greenboot: "on"}
+          - {id: "off", name: "With greenboot off, the test must notice", machine: new, scenario: broken-service, versions: "good broken-service", greenboot: "off"}
+          - {id: "held", name: "Held before Orrery starts, and at a password prompt", machine: new, scenario: good, versions: "held prompt", greenboot: "on", held: "yes"}
 
     steps:
       - name: Checkout
@@ -52,7 +60,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -q
-          sudo apt-get install -qy qemu-system-x86 qemu-utils ovmf socat jq
+          sudo apt-get install -qy qemu-system-x86 qemu-utils ovmf socat jq btrfs-progs dosfstools
           sudo chmod 666 /dev/kvm
 
       - name: Make the updates, for this runner only
@@ -64,11 +72,7 @@ jobs:
           # Putting the base there first saves compressing it again for every version.
           sudo skopeo copy -q --dest-tls-verify=false "docker://${BASE%:*}@$digest" docker://localhost:5000/orrery:base
           sudo podman pull -q --tls-verify=false localhost:5000/orrery:base
-          case ${{ matrix.id }} in
-            held) versions=(start held prompt) ;;
-            off) versions=(start good broken-service) ;;
-            *) versions=(start good broken-service stuck crash fixed) ;;
-          esac
+          versions=(start ${{ matrix.versions }})
           for version in "${versions[@]}"; do
             sudo podman build -q --pull=never -f tests/boot-health/Containerfile --target "$version" \
               --build-arg BASE=localhost:5000/orrery:base --build-arg START=localhost:5000/orrery:start \
@@ -81,14 +85,8 @@ jobs:
         if: matrix.machine == 'new'
         run: |
           set -euo pipefail
-          truncate -s 60G disk.raw
           ssh-keygen -q -t ed25519 -N '' -C throwaway -f key
-          sudo podman run --rm --privileged --pid=host --security-opt label=disable \
-            -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v "$PWD:/output" \
-            localhost:5000/orrery:start \
-            bootc install to-disk --via-loopback --generic-image --filesystem btrfs --wipe \
-            --karg systemd.firstboot=off --karg console=tty0 --karg console=ttyS0 --root-ssh-authorized-keys /output/key.pub \
-            --target-imgref 10.0.2.2:5000/orrery:offered /output/disk.raw
+          sudo tests/boot-health/make-disk.sh localhost:5000/orrery:start 10.0.2.2:5000/orrery:offered key.pub disk.raw
           sudo chown "$USER" disk.raw
           qemu-img convert -O qcow2 disk.raw disk.qcow2
           rm disk.raw
@@ -105,6 +103,7 @@ jobs:
         env:
           MACHINE: ${{ matrix.machine }}
           GREENBOOT: ${{ matrix.greenboot }}
+          SCENARIO: ${{ matrix.scenario }}
           HELD: ${{ matrix.held || 'no' }}
         run: |
           sudo podman rmi -af >/dev/null

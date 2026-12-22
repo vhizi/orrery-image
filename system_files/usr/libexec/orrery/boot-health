@@ -5,6 +5,7 @@
 #   settle          before the checks: use up one start if the boot menu doesn't, and if an update was given up on,
 #                   record which one
 #   deadline        an update that got stuck before the checks finished: restart, which uses up one start
+#   tidy            after the checks: if greenboot gave up with no update to undo, clear the used-up count
 #   rejected        record the running version as rejected (called when its last start failed)
 #   update-allowed  fails only if the update on offer is definitely one this machine already rejected
 #   tell            tell the user, once, that an update was undone
@@ -78,7 +79,12 @@ case ${1:-} in
   arm)
     [[ -n $(digests '.status.staged // {}') ]] || exit 0
     boot_writable
-    grub2-editenv "$env_file" set "boot_counter=$starts" boot_success=0
+    for try in 1 2 3; do
+      grub2-editenv "$env_file" set "boot_counter=$starts" boot_success=0
+      if [[ $(get boot_counter) == "$starts" ]]; then break; fi
+      if ((try == 3)); then echo "Couldn't start the count for the waiting update" >&2; exit 1; fi
+      sleep 1
+    done
     echo "An update is waiting. It gets $starts starts to prove itself."
     ;;
   settle)
@@ -121,6 +127,13 @@ case ${1:-} in
     echo "A new update didn't finish starting in time. Restarting."
     sync
     systemctl --force reboot
+    ;;
+  tidy)
+    left=$(get boot_counter)
+    [[ -z $(get greenboot_next_deployment_id) && $left =~ ^-?[0-9]+$ && $left -le 0 ]] || exit 0
+    boot_writable
+    grub2-editenv "$env_file" unset boot_counter
+    echo "The checks kept failing with no update to undo. Staying on this version."
     ;;
   rejected)
     left=$(get boot_counter)
