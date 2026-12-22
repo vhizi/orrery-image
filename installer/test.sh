@@ -121,7 +121,7 @@ guest 'for c in "getenforce" "sestatus" "cat /proc/cmdline" "rpm-ostree kargs" "
 check "After the installer, the disk starts and not the installer again" grep -qv 'DVD-ROM' <<< "$next"
 guest 'cat /var/log/anaconda/anaconda.log' > "$out/anaconda.log" || true
 guest 'cat /var/log/anaconda/journal.log' > "$out/installer-journal.log" || true
-check "The installer showed how much had downloaded" grep -qE 'downloaded [0-9.]+ of about [0-9.]+ GB' "$out/anaconda.log"
+check "The installer showed how much had downloaded" grep -qE 'downloaded [0-9.]+ of about [0-9.]+ GB' "$out/installer-journal.log"
 check "The installer's console no longer says the system is starting" grep -q 'Finished systemd-user-sessions.service' "$out/installer-journal.log"
 image=$(guest bootc status --json | jq -r .status.booted.image.image.image)
 echo "Installed image: $image" | tee -a "$out/results.txt"
