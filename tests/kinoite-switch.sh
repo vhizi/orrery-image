@@ -171,6 +171,12 @@ check "Kinoite is still there to go back to" is "$(field 3-orrery .status.rollba
 check "Kinoite is pinned" is "$(field 3-orrery .status.rollback.pinned)" true
 check "The graphical login started" guest 'systemctl is-active graphical.target display-manager.service'
 say "Failed services: $(guest 'systemctl --failed --plain --no-legend' | awk '{print $1}' | xargs)"
+if [[ $tag == bespoke* ]]; then
+  check "KDE is told the system is called Orrery" guest '. /etc/os-release && [ "$NAME" = Orrery ]'
+  check "mcelog is off" guest '! systemctl is-active -q mcelog.service && ! systemctl is-enabled -q mcelog.service'
+  check "rasdaemon is recording hardware errors" \
+    guest 'systemctl is-active rasdaemon.service && ls /var/lib/rasdaemon/ras-mc_event.db'
+fi
 say "Signature setting on the running system: $(field 3-orrery '.status.booted.image.image.signature | tojson')"
 
 # Sign in, to see the desktop itself.
