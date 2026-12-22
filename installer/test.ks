@@ -11,3 +11,4 @@ bootc --source-imgref registry:ghcr.io/vhizi/orrery:known-good --target-imgref g
 rootpw --lock
 user --name=tester --password=orrery-test --plaintext --groups=wheel
 poweroff
+%include /usr/share/anaconda/post-scripts/orrery-labels.ks

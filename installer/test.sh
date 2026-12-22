@@ -98,7 +98,7 @@ shot signed-out
 
 guest 'for c in "getenforce" "sestatus" "cat /proc/cmdline" "rpm-ostree kargs" "cat /etc/selinux/config" \
     "cat /usr/lib/os-release" "bootc status" "ls -Z /etc/shadow /etc/passwd /usr/bin/bash" \
-    "systemctl --failed --no-pager" "ps -eZ"; do echo "### $c"; $c 2>&1; echo; done
+    "systemctl --failed --no-pager" "cat /var/log/orrery-labels.log" "restorecon -Rnv /etc" "ps -eZ"; do echo "### $c"; $c 2>&1; echo; done
   echo "### denials"; journalctl -b --no-pager | grep -i "avc:.*denied"' > "$out/installed-system.txt" || true
 
 image=$(guest bootc status --json | jq -r .status.booted.image.image.image)
@@ -109,7 +109,10 @@ check "SELinux is enforcing" guest '[ "$(getenforce)" = Enforcing ]'
 check "SELinux is set to enforcing in its settings" guest 'grep -qx "SELINUX=enforcing" /etc/selinux/config'
 check "This start has no argument that weakens SELinux" guest '! grep -Eq "(^| )(enforcing|selinux)=0( |$)" /proc/cmdline'
 check "No saved argument weakens SELinux" guest 'k=$(rpm-ostree kargs) && ! grep -Eq "(^| )(enforcing|selinux)=0( |$)" <<< "$k"'
-check "Files got their SELinux labels" guest 'ls -Z /etc/shadow | grep -q :shadow_t:'
+check "Account files have their proper SELinux labels" \
+  guest 'matchpathcon -V /etc/passwd /etc/shadow /etc/group /etc/gshadow /etc/.pwd.lock /var/home/tester'
+check "rpm-ostree runs" guest 'rpm-ostree status >/dev/null'
+echo "Failed services: $(guest 'systemctl --failed --no-legend --plain' | cut -d' ' -f1 | xargs)" | tee -a "$out/results.txt"
 
 # Sign in as the test account from test.ks.
 password=orrery-test

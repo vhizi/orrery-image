@@ -28,6 +28,7 @@ COPY iso.yaml /usr/lib/image-builder/bootc/iso.yaml
 COPY iso.yaml /usr/lib/bootc-image-builder/iso.yaml
 
 COPY orrery.ks /usr/share/anaconda/interactive-defaults.ks
+COPY labels.ks /usr/share/anaconda/post-scripts/orrery-labels.ks
 
 # The rest is what Fedora's own tools normally do to make the installer start by itself.
 RUN echo "install:x:0:0:root:/root:/usr/libexec/anaconda/run-anaconda" >> /etc/passwd && \
