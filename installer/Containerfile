@@ -1,0 +1,53 @@
+# The Orrery installer: plain Fedora with its Anaconda installer, set to install the signed Orrery image.
+# It downloads Orrery while installing, so the machine needs internet and always gets the newest build.
+# Based on image-builder's documented example:
+# https://github.com/osbuild/image-builder/blob/main/doc/20-advanced/20-bootc/10-isos.md
+FROM quay.io/fedora/fedora-bootc:45
+
+RUN dnf install -qy \
+      anaconda \
+      anaconda-install-img-deps \
+      anaconda-dracut \
+      dracut-config-generic \
+      dracut-network \
+      net-tools \
+      grub2-efi-x64-cdboot \
+      plymouth \
+      default-fonts-core-sans \
+      default-fonts-other-sans \
+      google-noto-sans-cjk-fonts \
+      jq \
+      xorrisofs \
+      squashfs-tools && \
+    dnf clean all
+
+RUN mkdir -p /boot/efi && cp -ra /usr/lib/efi/*/*/EFI /boot/efi
+
+# The build tool has used both of these folders for its settings.
+COPY iso.yaml /usr/lib/image-builder/bootc/iso.yaml
+COPY iso.yaml /usr/lib/bootc-image-builder/iso.yaml
+
+COPY orrery.ks /usr/share/anaconda/interactive-defaults.ks
+
+# The rest is what Fedora's own tools normally do to make the installer start by itself.
+RUN echo "install:x:0:0:root:/root:/usr/libexec/anaconda/run-anaconda" >> /etc/passwd && \
+    echo "install::14438:0:99999:7:::" >> /etc/shadow && \
+    passwd -d root
+
+RUN mv /usr/share/anaconda/list-harddrives-stub /usr/bin/list-harddrives && \
+    mv /etc/yum.repos.d /etc/anaconda.repos.d && \
+    ln -sf /lib/systemd/system/anaconda.target /etc/systemd/system/default.target && \
+    rm -v /usr/lib/systemd/system-generators/systemd-gpt-auto-generator && \
+    ln -s /usr/lib/systemd/system/anaconda-shell@.service /usr/lib/systemd/system/autovt@.service
+
+RUN mkdir -p /usr/lib/systemd/logind.conf.d \
+      /etc/systemd/user/pipewire.service.d /etc/systemd/user/pipewire.socket.d && \
+    printf '[Login]\nReserveVT=2\n' > /usr/lib/systemd/logind.conf.d/anaconda-shell.conf && \
+    printf '[Unit]\nConditionUser=\n' | tee /etc/systemd/user/pipewire.service.d/allowroot.conf \
+      > /etc/systemd/user/pipewire.socket.d/allowroot.conf
+
+RUN set -ex; \
+    mkdir -p "$(realpath -m /root)"; \
+    kernel=$(kernel-install list --json pretty | jq -r '.[] | select(.has_kernel == true) | .version'); \
+    DRACUT_NO_XATTR=1 dracut --force --zstd --reproducible --no-hostonly --add anaconda \
+      "/usr/lib/modules/${kernel}/initramfs.img" "${kernel}"
