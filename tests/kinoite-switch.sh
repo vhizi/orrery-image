@@ -132,6 +132,8 @@ say "Kinoite deployment: $kinoite"
 guest cat /etc/containers/policy.json > "$out/1-kinoite-policy.json" || true
 
 say "== 2. Switch =="
+# Pinned, so later Orrery updates can't clear Kinoite out of the boot menu.
+guest ostree admin pin 0 || die "couldn't pin Kinoite"
 say "Disk before: $(guest df -h --output=used,avail /sysroot | tail -1)"
 if guest bootc switch --enforce-container-sigpolicy "$image:latest" > "$out/2-switch-enforced.log" 2>&1; then
   say "NOTE: switching with --enforce-container-sigpolicy worked"
@@ -157,6 +159,7 @@ record 3-orrery
 check "Orrery is the running system" is "$(field 3-orrery .status.booted.image.image.image)" "$image:latest"
 check "It calls itself Orrery" guest 'grep -qx "PRETTY_NAME=\"Orrery\"" /usr/lib/os-release'
 check "Kinoite is still there to go back to" is "$(field 3-orrery .status.rollback.ostree.checksum)" "$kinoite"
+check "Kinoite is pinned" is "$(field 3-orrery .status.rollback.pinned)" true
 check "The graphical login started" guest 'systemctl is-active graphical.target display-manager.service'
 say "Failed services: $(guest 'systemctl --failed --plain --no-legend' | awk '{print $1}' | xargs)"
 say "Signature setting on the running system: $(field 3-orrery '.status.booted.image.image.signature | tojson')"
@@ -185,8 +188,14 @@ guest 'cat /root/orrery.pub > /etc/pki/containers/orrery.pub'
 record 4-before-rollback
 
 say "== 5. Back to Kinoite =="
-if guest bootc rollback > "$out/5-rollback.log" 2>&1; then say "PASS: bootc rollback"; else
-  cat "$out/5-rollback.log"; die "bootc rollback"; fi
+# bootc only goes back to container images, and stock Kinoite isn't one, so rpm-ostree has to do it.
+if guest bootc rollback > "$out/5-bootc-rollback.log" 2>&1; then
+  say "NOTE: bootc rollback worked"
+else
+  say "NOTE: bootc rollback was refused: $(tail -1 "$out/5-bootc-rollback.log")"
+  if guest rpm-ostree rollback > "$out/5-rollback.log" 2>&1; then say "PASS: rpm-ostree rollback"; else
+    cat "$out/5-rollback.log"; die "rpm-ostree rollback"; fi
+fi
 reboot_guest
 guest 'timeout 300 systemctl is-system-running --wait' || true
 sleep 20
@@ -196,5 +205,9 @@ check "The same Kinoite is running again" is "$(field 5-kinoite-again .status.bo
 check "It calls itself Kinoite" guest 'grep -qi "^VARIANT_ID=kinoite" /usr/lib/os-release'
 check "Orrery is kept as the other choice" is "$(field 5-kinoite-again .status.rollback.image.image.image)" "$image:latest"
 check "The graphical login started" guest 'systemctl is-active graphical.target display-manager.service'
+say "Failed services: $(guest 'systemctl --failed --plain --no-legend' | awk '{print $1}' | xargs)"
+# Can Kinoite still find its own updates? Recorded, not required.
+guest 'ostree remote list; rpm-ostree upgrade --check' > "$out/5-kinoite-updates.txt" 2>&1 \
+  || say "NOTE: Kinoite couldn't check for its own updates: $(tail -1 "$out/5-kinoite-updates.txt")"
 say "Virtual disk size on the host: $(du -h "$work/disk.qcow2" | cut -f1) on top of the $(du -h "$base" | cut -f1) download"
 exit "$failed"
