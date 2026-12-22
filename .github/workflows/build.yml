@@ -1,37 +1,22 @@
 ---
 name: Build container image
+# This branch publishes ONLY the "bespoke" tags. "latest" and "testing" come from the main branch.
 on:
-  pull_request:
-    branches:
-      - main
-  schedule:
-    - cron: '05 10 * * *'  # 10:05am UTC everyday, from bazzite:stable
-    - cron: '05 12 * * 1'  # 12:05pm UTC on Mondays, from bazzite:testing (this exact text is matched below)
   push:
     branches:
-      - main
+      - bespoke
     paths-ignore:
       - '**/README.md'
       - 'DEVBOX.md'
       - 'devbox-check/**'
-  workflow_dispatch:
-    inputs:
-      stream:
-        description: Which Bazzite to build from
-        type: choice
-        options:
-          - stable
-          - testing
-        default: stable
 
 env:
   IMAGE_REGISTRY: "ghcr.io/${{ github.repository_owner }}"  # do not edit
-  BASE_TAG: ${{ (github.event.schedule == '05 12 * * 1' || inputs.stream == 'testing') && 'testing' || 'stable' }}
-  # Overrides DEFAULT_TAG in image-template.env
-  DEFAULT_TAG: ${{ (github.event.schedule == '05 12 * * 1' || inputs.stream == 'testing') && 'testing' || 'latest' }}
+  # Overrides DEFAULT_TAG in image-template.env. The base comes from the Containerfile.
+  DEFAULT_TAG: bespoke
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref || github.run_id }}-${{ (github.event.schedule == '05 12 * * 1' || inputs.stream == 'testing') && 'testing' || 'stable' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -103,6 +88,10 @@ jobs:
                         ${IMAGE_NAME} \
                         ${DEFAULT_TAG})"
 
+          for tag in ${alias_tags}; do
+            [[ $tag == bespoke || $tag == bespoke-* ]] || { echo "Refusing to publish '$tag' from this branch"; exit 1; }
+          done
+
           echo "Tags for this Action..."
           echo "${alias_tags}"
           echo "alias_tags=${alias_tags}" >> $GITHUB_OUTPUT
@@ -121,14 +110,14 @@ jobs:
       # They also check if the runner is on the default branch so that things like the merge queue (if you enable it), are going to work
       - name: Login to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        if: github.ref == 'refs/heads/bespoke'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push To GHCR
-        if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        if: github.ref == 'refs/heads/bespoke'
         id: push-image
         env:
           ALIAS_TAGS: ${{ steps.gen-build-tags.outputs.alias_tags }}
@@ -148,14 +137,14 @@ jobs:
       # to consume. For more details, review the image signing section of the README.
       - name: Install Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-        if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        if: github.ref == 'refs/heads/bespoke'
         with:
           # be careful when upgrading major versions
           cosign-release: 'v3.1.5'
 
       - name: Sign container image
         id: sign-image
-        if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        if: github.ref == 'refs/heads/bespoke'
         env:
           COSIGN_EXPERIMENTAL: false
           COSIGN_PRIVATE_KEY: ${{ secrets.SIGNING_SECRET }}

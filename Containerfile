@@ -1,6 +1,7 @@
-# Which Bazzite to build from. The weekly testing build passes BASE_TAG=testing; everything else
-# uses stable. This must stay above the first FROM, or the FROM line below can't see it.
-ARG BASE_TAG=stable
+# The system Orrery is built on. Pinned to Fedora 45, so a new Fedora version is always our decision.
+# Fallback: ghcr.io/ublue-os/bazzite:stable
+# This must stay above the first FROM, or the FROM line below can't see it.
+ARG BASE_IMAGE=ghcr.io/ublue-os/kinoite-main:45
 
 # Allow build scripts to be referenced without being copied into the final image
 FROM scratch AS ctx
@@ -9,16 +10,7 @@ COPY system_files /system_files
 COPY cosign.pub /cosign.pub
 
 # Base Image
-FROM ghcr.io/ublue-os/bazzite:${BASE_TAG}
-## Other possible base images include:
-# FROM ghcr.io/ublue-os/bazzite:testing
-# FROM ghcr.io/ublue-os/aurora:stable
-# FROM ghcr.io/ublue-os/bluefin-nvidia-open:stable
-# 
-# ... and so on, here are more base images
-# Universal Blue Images: https://github.com/orgs/ublue-os/packages
-# Fedora base image: quay.io/fedora/fedora-bootc:44
-# CentOS base images: quay.io/centos-bootc/centos-bootc:stream10
+FROM ${BASE_IMAGE}
 
 ### [IM]MUTABLE /opt
 ## Some bootable images, like Fedora, have /opt symlinked to /var/opt, in order to
