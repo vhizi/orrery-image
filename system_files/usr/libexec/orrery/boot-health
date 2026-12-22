@@ -5,7 +5,7 @@
 #   settle          before the checks: if the boot menu gave up on an update, record which one
 #   deadline        an update that got stuck before the checks finished: restart, which uses up one start
 #   rejected        record the running version as rejected (called when its last start failed)
-#   update-allowed  fails if the update on offer is one this machine already rejected
+#   update-allowed  fails only if the update on offer is definitely one this machine already rejected
 #   tell            tell the user, once, that an update was undone
 # It only sets the variables greenboot already uses. Never add our own code to the boot menu itself.
 set -euo pipefail
@@ -20,11 +20,34 @@ get() { grub2-editenv "$env_file" list 2>/dev/null | sed -n "s/^$1=//p"; }
 boot_writable() { [[ -w /boot ]] || mount -o remount,rw /boot; }
 digests() { bootc status --json | jq -r "$1 | .image.imageDigest // empty"; }
 
-# reject digest reason
+# known digest   True only if the log definitely lists this digest. Lines that can't be read are skipped and mentioned.
+known() {
+  local line digest number=0
+  [[ -n $1 && -r $log ]] || return 1
+  while IFS= read -r line || [[ -n $line ]]; do
+    number=$((number + 1))
+    [[ -n $line ]] || continue
+    if ! digest=$(jq -er 'objects | .digest | strings' <<< "$line" 2>/dev/null); then
+      echo "Ignoring line $number of $log: it can't be read" >&2
+      continue
+    fi
+    if [[ $digest == "$1" ]]; then return 0; fi
+  done < "$log"
+  return 1
+}
+
+# reject digest reason   Written to a new file that then replaces the old one, so a crash can't leave half a line.
 reject() {
+  local new
+  if known "$1"; then return; fi
   mkdir -p "$store"
-  if [[ -f $log ]] && jq -e --arg d "$1" 'select(.digest == $d)' "$log" >/dev/null; then return; fi
-  jq -nc --arg d "$1" --arg r "$2" --arg t "$(date -u +%FT%TZ)" '{digest: $d, reason: $r, time: $t}' >> "$log"
+  new=$(mktemp "$log.XXXXXX")
+  if [[ -f $log ]]; then sed '$a\' "$log" > "$new"; fi
+  jq -nc --arg d "$1" --arg r "$2" --arg t "$(date -u +%FT%TZ)" '{digest: $d, reason: $r, time: $t}' >> "$new"
+  chmod 644 "$new"
+  sync "$new"
+  mv "$new" "$log"
+  sync "$store"
   echo "Rejected $1: $2"
 }
 
@@ -61,15 +84,21 @@ case ${1:-} in
     reject "$(digests '.status.booted // {}')" "$(cat /run/orrery-failed-check 2>/dev/null || echo 'A start-up check failed.')"
     ;;
   update-allowed)
+    # systemd takes any failure here as "skip the update". So only a definite match may fail, and every problem along
+    # the way must allow it: a machine that wrongly stops updating is worse than one that tries a bad update again.
     [[ -s $log ]] || exit 0
-    image=$(bootc status --json | jq -r '.spec.image.image // empty')
-    [[ -n $image ]] || exit 0
-    # If this can't be looked up, let the updater try. It will meet the same problem and say so.
-    offered=$(timeout 60 skopeo inspect --format '{{.Digest}}' "docker://$image") || exit 0
-    if jq -e --arg d "$offered" 'select(.digest == $d)' "$log" >/dev/null; then
+    image=$(bootc status --json | jq -r '.spec.image.image // empty') || image=
+    offered=
+    if [[ -n $image ]]; then
+      offered=$(timeout 60 skopeo inspect --format '{{.Digest}}' "docker://$image") || offered=
+    fi
+    if [[ $offered != sha256:* ]]; then
+      echo "Couldn't find out which update is on offer, so it's allowed" >&2
+    elif known "$offered"; then
       echo "Skipping $offered: this machine already undid it"
       exit 1
     fi
+    exit 0
     ;;
   tell)
     [[ -s $log ]] || exit 0

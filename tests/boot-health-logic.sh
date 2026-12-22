@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Checks what Orrery's boot-health script decides, using stand-ins for the system's commands. Takes a few seconds and
+# changes nothing on this machine. Needs jq. The real thing is tested by tests/boot-health.sh.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+mkdir -p "$W/bin" "$W/boot" "$W/store"
+sed -e "s#/boot/grub2#$W/boot#g; s#/var/lib/orrery/boot-health#$W/store#; s#/run/orrery-failed-check#$W/failed#; s#\[\[ -w /boot \]\]#true#" \
+  system_files/usr/libexec/orrery/boot-health > "$W/bh"
+cat > "$W/bin/grub2-editenv" <<'E'
+#!/usr/bin/env bash
+f=$1; touch "$f"
+case $2 in
+  list) cat "$f" ;;
+  set) shift 2; for kv; do sed -i "/^${kv%%=*}=/d" "$f"; echo "$kv" >> "$f"; done ;;
+  unset) sed -i "/^$3=/d" "$f" ;;
+esac
+E
+printf '#!/usr/bin/env bash\n[[ -s %s/status ]] && cat %s/status\n' "$W" "$W" > "$W/bin/bootc"
+printf '#!/usr/bin/env bash\n[[ -s %s/offered ]] && cat %s/offered\n' "$W" "$W" > "$W/bin/skopeo"
+printf '#!/usr/bin/env bash\nif [[ $1 == show ]]; then cat %s/health; else echo "RESTART"; fi\n' "$W" > "$W/bin/systemctl"
+chmod +x "$W"/bin/*
+
+env_file=$W/boot/grubenv log=$W/store/rejected.jsonl failed=0
+image() { [[ $1 == null ]] && echo null || echo "{\"image\":{\"imageDigest\":\"sha256:$1\"}}"; }
+# state booted staged rollback
+state() { echo "{\"spec\":{\"image\":{\"image\":\"x/y:z\"}},\"status\":{\"booted\":$(image "$1"),\"staged\":$(image "$2"),\"rollback\":$(image "$3")}}" > "$W/status"; }
+vars() { printf '%s\n' "$@" > "$env_file"; }
+bh() { got=$(PATH=$W/bin:$PATH bash "$W/bh" "$@" 2>&1); code=$?; }
+# want "what" exit-code text-in-output text-in-boot-variables   ("-" means don't look)
+want() {
+  local ok=1
+  [[ $code == "$2" ]] || ok=0
+  [[ $3 == - || $got == *"$3"* ]] || ok=0
+  [[ $4 == - || $(xargs < "$env_file") == "$4" ]] || ok=0
+  if ((ok)); then echo "PASS: $1"; else echo "FAIL: $1 (exit $code, said '$got', variables '$(xargs < "$env_file")')"; failed=1; fi
+}
+offer() { if [[ -n $1 ]]; then echo "sha256:$1" > "$W/offered"; else : > "$W/offered"; fi; }
+
+vars; state A null null; bh arm; want "Nothing waiting: no count" 0 - ""
+state A B null; bh arm; want "An update waiting: the count starts" 0 "3 starts" "boot_counter=3 boot_success=0"
+vars greenboot_next_deployment_id=sha256:B; state B null A; bh settle; want "The update is running: nothing to record" 0 "" -
+[[ ! -e $log ]] || { echo "FAIL: recorded a rejection for an update that's running"; failed=1; }
+state A null B; bh settle; want "Fell back: the update is rejected" 0 "Rejected sha256:B" -
+vars greenboot_next_deployment_id=sha256:N fallback=1 boot_counter=2 boot_success=0; state A null Z; bh settle
+want "Never installed: the count is cleared" 0 "never installed" "boot_success=0"
+
+vars greenboot_next_deployment_id=sha256:D boot_counter=1; state D null A; bh rejected; want "Starts left: not rejected yet" 0 "" -
+vars greenboot_next_deployment_id=sha256:D; bh rejected; want "No count: not rejected" 0 "" -
+vars greenboot_next_deployment_id=sha256:D boot_counter=0; echo "sign-in failed" > "$W/failed"; bh rejected
+want "Last start failed: rejected with the reason" 0 "sign-in failed" -
+bh rejected; [[ $(wc -l < "$log") == 2 ]]; code=$?; want "The same update is only recorded once" 0 - -
+
+state A null null
+offer B; bh update-allowed; want "A rejected update is skipped" 1 "already undid" -
+offer C; bh update-allowed; want "A newer update is allowed" 0 "" -
+offer ""; bh update-allowed; want "Offline: allowed" 0 "allowed" -
+: > "$W/status"; offer B; bh update-allowed; want "bootc fails: allowed" 0 "allowed" -
+echo "not json" > "$W/status"; bh update-allowed; want "bootc answers nonsense: allowed" 0 "allowed" -
+state A null null
+
+good=$(cat "$log")
+printf '{"digest":"sha256:B","rea\n%s\n' "$(tail -1 <<< "$good")" > "$log"
+offer B; bh update-allowed; want "The matching line is broken: allowed, and logged" 0 "Ignoring line 1" -
+offer D; bh update-allowed; want "A broken line doesn't hide a good one after it" 1 "already undid" -
+printf '%s\n"sha256:B"\n[]\n{"digest":null}\n{"digest":["sha256:B"]}\n\n\0garbage\n' "$(tail -1 <<< "$good")" > "$log"
+offer B; bh update-allowed; want "Other odd lines: allowed" 0 "Ignoring line 2" -
+printf '%s\n{"digest":"sha256:X","rea' "$(tail -1 <<< "$good")" > "$log" # cut off, with no line ending
+vars greenboot_next_deployment_id=sha256:E boot_counter=0; state E null A; bh rejected; want "Adding after a cut-off line works" 0 "Rejected sha256:E" -
+offer E; bh update-allowed; want "The added line is found" 1 "already undid" -
+offer D; bh update-allowed; want "The earlier line is still found" 1 "already undid" -
+[[ $(ls "$W/store") == rejected.jsonl ]]; code=$?; got=$(ls "$W/store"); want "No temporary files are left behind" 0 - -
+mv "$W/bin" "$W/bin2"; mkdir "$W/bin"; cp "$W"/bin2/{bootc,skopeo} "$W/bin/"; printf '#!/usr/bin/env bash\nexit 5\n' > "$W/bin/jq"; chmod +x "$W/bin/jq"
+bh update-allowed; want "jq itself fails: allowed" 0 "allowed" -
+rm -r "$W/bin"; mv "$W/bin2" "$W/bin"
+
+vars greenboot_next_deployment_id=sha256:E
+echo activating > "$W/health"; bh deadline; want "Stuck before the checks: restarts" 0 "RESTART" -
+echo active > "$W/health"; bh deadline; want "Checks passed: no restart" 0 "" -
+[[ $got != *RESTART* ]] || failed=1
+vars; echo inactive > "$W/health"; bh deadline; want "No update: no restart" 0 "" -
+[[ $got != *RESTART* ]] || failed=1
+exit "$failed"
