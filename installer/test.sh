@@ -85,20 +85,27 @@ sshd_on=$(printf '[Unit]\nWants=sshd.service\n' | base64 -w0)
 start_vm boot \
   -smbios "type=11,value=io.systemd.credential.binary:ssh.authorized_keys.root=$(base64 -w0 < "$work/key.pub")" \
   -smbios "type=11,value=io.systemd.credential.binary:systemd.unit-dropin.multi-user.target=$sshd_on"
-for step in $(seq -w 1 40); do
+# On its first start, Bazzite's hardware setup saves some start-up settings and restarts the machine. So wait until
+# it has finished starting, and is still on that same start 20 seconds later.
+settled=
+for step in $(seq -w 1 48); do
   sleep 15
   kill -0 "$vm" 2>/dev/null || { echo "The installed system turned itself off" >&2; exit 1; }
   shot "boot-$step"
-  guest true 2>/dev/null && break
+  now=$(guest 'case $(systemctl is-system-running) in running | degraded) cat /proc/sys/kernel/random/boot_id ;; esac' 2>/dev/null) || true
+  [[ -n $now && $now == "$settled" ]] && break
+  settled=$now
 done
-guest true || { echo "Couldn't get in to check the installed system" >&2; exit 1; }
-guest 'timeout 300 systemctl is-system-running --wait' || true
+[[ -n $settled && $now == "$settled" ]] || { echo "The installed system didn't finish starting within 12 minutes" >&2; exit 1; }
+echo "Starts so far: $(guest 'journalctl --list-boots --no-pager -q | wc -l')" | tee -a "$out/results.txt"
 sleep 30
 shot signed-out
 
 guest 'for c in "getenforce" "sestatus" "cat /proc/cmdline" "rpm-ostree kargs" "cat /etc/selinux/config" \
     "cat /usr/lib/os-release" "bootc status" "ls -Z /etc/shadow /etc/passwd /usr/bin/bash" \
     "systemctl --failed --no-pager" "cat /var/log/orrery-labels.log" "restorecon -Rnv /etc" "ps -eZ"; do echo "### $c"; $c 2>&1; echo; done
+  echo "### Bazzite services, all starts"
+  journalctl --no-pager -u bazzite-hardware-setup -u greenboot-healthcheck
   echo "### denials"; journalctl -b --no-pager | grep -i "avc:.*denied"' > "$out/installed-system.txt" || true
 
 image=$(guest bootc status --json | jq -r .status.booted.image.image.image)
@@ -112,6 +119,15 @@ check "No saved argument weakens SELinux" guest 'k=$(rpm-ostree kargs) && ! grep
 check "Account files have their proper SELinux labels" \
   guest 'matchpathcon -V /etc/passwd /etc/shadow /etc/group /etc/gshadow /etc/.pwd.lock /var/home/tester'
 check "rpm-ostree runs" guest 'rpm-ostree status >/dev/null'
+# ran_ok name   The service was really started on this start, and ended without an error.
+ran_ok() {
+  guest "[ \"\$(systemctl show -P Result $1)\" = success ] && [ \"\$(systemctl show -P ExecMainStartTimestampMonotonic $1)\" -gt 0 ] \
+    && [ \"\$(systemctl show -P ExecMainStatus $1)\" = 0 ]"
+}
+check "Bazzite's hardware setup ran without errors" ran_ok bazzite-hardware-setup.service
+check "Bazzite's hardware setup finished its work" \
+  guest '[ "$(cat /etc/bazzite/hws_version)" = "$(sed -n "s/^HWS_VER=//p" /usr/libexec/bazzite-hardware-setup)" ]'
+check "The start-up health check ran without errors" ran_ok greenboot-healthcheck.service
 echo "Failed services: $(guest 'systemctl --failed --no-legend --plain' | cut -d' ' -f1 | xargs)" | tee -a "$out/results.txt"
 
 # Sign in as the test account from test.ks.
