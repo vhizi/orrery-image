@@ -2,43 +2,60 @@
 Window.SetBackgroundTopColor(0.043, 0.051, 0.102);
 Window.SetBackgroundBottomColor(0.020, 0.024, 0.039);
 
-sw = Window.GetWidth();
-sh = Window.GetHeight();
-k = 1;
-if (sh < 1800) k = 0.5;
-
 fun load(name) {
   img = Image(name + ".png");
   if (k != 1) img = img.Scale(Math.Int(img.GetWidth() * k), Math.Int(img.GetHeight() * k));
   return img;
 }
 
-box = 480 * k;                     # the orrery's size on screen
-cx = sw / 2;
-cy = sh * 0.42;
-unit = box / 200;                  # the mark is designed on a 200 x 200 grid
+orbits = Sprite(); sun = Sprite(); s1 = Sprite(); s2 = Sprite(); s3 = Sprite();
+word = Sprite(); track = Sprite(); bar = Sprite(); message = Sprite();
+lock = Sprite(); entry = Sprite(); prompt = Sprite(); bullets[0] = Sprite();   # written as global.bullets inside functions
+s1.SetZ(4); s2.SetZ(4); s3.SetZ(4);
+done = 0; asking = 0; asked_text = ""; asked_count = 0;
 
-orbits = Sprite(load("orbits"));
-orbits.SetPosition(cx - box / 2, cy - box / 2, 1);
+# Works out where everything goes. The screen often starts small and changes to its full size once the graphics driver
+# loads, so this runs again whenever the size changes. "global" makes a value last after the function ends.
+fun layout() {
+  global.sw = Window.GetWidth(); global.sh = Window.GetHeight();
+  global.k = 1;
+  if (sh < 1800) global.k = 0.5;
+  global.box = 480 * k;              # the orrery's size on screen
+  global.cx = sw / 2;
+  global.cy = sh * 0.42;
+  global.unit = box / 200;           # the mark is designed on a 200 x 200 grid
 
-sun_img = load("sun");
-sun = Sprite(sun_img);
-sun.SetPosition(cx - sun_img.GetWidth() / 2, cy - sun_img.GetHeight() / 2, 3);
+  orbits.SetImage(load("orbits"));
+  orbits.SetPosition(cx - box / 2, cy - box / 2, 1);
+  sun_img = load("sun");
+  sun.SetImage(sun_img);
+  sun.SetPosition(cx - sun_img.GetWidth() / 2, cy - sun_img.GetHeight() / 2, 3);
+  global.p1 = load("planet-1"); global.p2 = load("planet-2"); global.p3 = load("planet-3");
 
-p1 = load("planet-1"); s1 = Sprite(p1); s1.SetZ(4);
-p2 = load("planet-2"); s2 = Sprite(p2); s2.SetZ(4);
-p3 = load("planet-3"); s3 = Sprite(p3); s3.SetZ(4);
+  word_img = load("wordmark");
+  word.SetImage(word_img);
+  word_y = cy + box / 2 + 56 * k;
+  word.SetPosition(cx - word_img.GetWidth() / 2, word_y, 2);
+  global.below = word_y + word_img.GetHeight() + 64 * k;   # everything else sits under the wordmark, never across it
 
-word_img = load("wordmark");
-word = Sprite(word_img);
-word_y = cy + box / 2 + 56 * k;
-word.SetPosition(cx - word_img.GetWidth() / 2, word_y, 2);
-below = word_y + word_img.GetHeight() + 64 * k;   # everything else sits under the wordmark, never across it
+  global.track_img = load("progress-track"); global.bar_img = load("progress-bar");
+  track.SetImage(track_img);
+  track.SetPosition(cx - track_img.GetWidth() / 2, below, 2);
+  bar.SetPosition(cx - track_img.GetWidth() / 2, below, 3);
+  draw_bar();
 
-track_img = load("progress-track"); bar_img = load("progress-bar");
-track = Sprite(track_img);
-track.SetPosition(cx - track_img.GetWidth() / 2, below, 2);
-bar = Sprite(); bar.SetPosition(cx - track_img.GetWidth() / 2, below, 3);
+  message.SetPosition(48 * k, sh - 72 * k, 5);
+
+  global.lock_img = load("lock"); global.entry_img = load("entry"); global.bullet_img = load("bullet");
+  global.ey0 = below + 36 * k;       # the password box; its prompt sits just above it
+  if (asking) ask_password(asked_text, asked_count);
+}
+
+fun draw_bar() {
+  w = Math.Int(track_img.GetWidth() * done);
+  if (w < 1) w = 1;
+  bar.SetImage(bar_img.Scale(w, bar_img.GetHeight()));
+}
 
 t = 0;
 fun place(sprite, img, x, y) {
@@ -48,6 +65,7 @@ fun place(sprite, img, x, y) {
 }
 
 fun refresh() {
+  if (Window.GetWidth() != sw || Window.GetHeight() != sh) layout();
   global.t = global.t + 1;                        # about 50 a second; global, or each call would get its own copy
   t = global.t;
   a1 = t * 2 * Math.Pi / (50 * 14);               # inner planet: once every 14 seconds
@@ -62,27 +80,24 @@ fun refresh() {
 Plymouth.SetRefreshFunction(refresh);
 
 fun progress(duration, fraction) {
-  w = Math.Int(track_img.GetWidth() * fraction);
-  if (w < 1) w = 1;
-  bar.SetImage(bar_img.Scale(w, bar_img.GetHeight()));
+  global.done = fraction;
+  draw_bar();
 }
 Plymouth.SetBootProgressFunction(progress);
 
 # Messages, such as "Checking the disk", in the bottom corner
-message = Sprite(); message.SetPosition(48 * k, sh - 72 * k, 5);
 fun show_message(text) { message.SetImage(Image.Text(text, 0.60, 0.63, 0.71)); }
 Plymouth.SetMessageFunction(show_message);
 
 # The disk password prompt
-lock_img = load("lock"); entry_img = load("entry"); bullet_img = load("bullet");
-lock = Sprite(); entry = Sprite(); prompt = Sprite(); bullets[0] = Sprite();   # written as global.bullets inside functions
-ey0 = below + 36 * k;                 # the entry box; its prompt sits just above it
 fun ask_password(text, count) {
+  global.asking = 1; global.asked_text = text; global.asked_count = count;
   track.SetOpacity(0); bar.SetOpacity(0);
   entry.SetOpacity(1); lock.SetOpacity(1); prompt.SetOpacity(1);
   entry.SetImage(entry_img); entry.SetPosition(cx - entry_img.GetWidth() / 2, ey0, 6);
   lock.SetImage(lock_img); lock.SetPosition(cx - entry_img.GetWidth() / 2 + 14 * k, ey0 + (entry_img.GetHeight() - lock_img.GetHeight()) / 2, 7);
-  if (text == "") text = "Enter the password to unlock this disk";
+  # Linux's own wording ends in the disk's long code. Any other question, such as a recovery key or a PIN, is shown as asked.
+  if (text == "" || String(text).SubString(0, 32) == "Please enter passphrase for disk") text = "Enter the password to unlock this disk";
   p = Image.Text(text, 0.93, 0.94, 0.97);
   prompt.SetImage(p); prompt.SetPosition(cx - p.GetWidth() / 2, ey0 - p.GetHeight() - 14 * k, 6);
   for (i = 0; bullets[i] || i < count; i++) {
@@ -99,8 +114,11 @@ fun ask_password(text, count) {
 Plymouth.SetDisplayPasswordFunction(ask_password);
 
 fun back_to_normal() {
+  global.asking = 0;
   entry.SetOpacity(0); lock.SetOpacity(0); prompt.SetOpacity(0);
   for (i = 0; bullets[i]; i++) bullets[i].SetOpacity(0);
   track.SetOpacity(1); bar.SetOpacity(1);
 }
 Plymouth.SetDisplayNormalFunction(back_to_normal);
+
+layout();
