@@ -18,7 +18,7 @@ Theme=breeze
 [plasmarc][Theme]
 name=default
 
-[KSplash]
+[ksplashrc][KSplash]
 Theme=org.orrery.day.desktop
 
 [kcminputrc][Mouse]

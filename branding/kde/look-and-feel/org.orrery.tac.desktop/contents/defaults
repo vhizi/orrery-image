@@ -18,7 +18,7 @@ Theme=breeze-dark
 [plasmarc][Theme]
 name=breeze-dark
 
-[KSplash]
+[ksplashrc][KSplash]
 Theme=org.orrery.tac.desktop
 
 [kcminputrc][Mouse]

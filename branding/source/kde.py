@@ -291,7 +291,7 @@ def defaults(t, light):
             f'[kdeglobals][WM]\nactiveFont={body},10\n\n'
             f'[kdeglobals][Icons]\nTheme={"breeze" if light else "breeze-dark"}\n\n'
             f'[plasmarc][Theme]\nname={"default" if light else "breeze-dark"}\n\n'
-            f'[KSplash]\nTheme={lnf_id(t)}\n\n'
+            f'[ksplashrc][KSplash]\nTheme={lnf_id(t)}\n\n'
             f'[kcminputrc][Mouse]\ncursorTheme=breeze_cursors\n\n'
             f'[kwinrc][org.kde.kdecoration2]\nlibrary=org.kde.breeze\ntheme=Breeze\n\n'
             f'[Wallpaper]\nImage=Orrery{slug(t)}\n')
