@@ -19,3 +19,19 @@ lsinitrd "/usr/lib/modules/$kernel/initramfs.img" > /tmp/initrd.txt
 for file in plymouth/script.so plymouth/label-freetype.so themes/orrery/orrery.script themes/orrery/wordmark.png usr/lib/ostree/ostree-prepare-root; do
   grep -q "$file" /tmp/initrd.txt || { echo "$file is missing from the start-up files" >&2; exit 1; }
 done
+
+# The KDE themes, one for each Orrery theme, and the fonts they name.
+sh /ctx/branding/source/install-kde.sh /
+dnf5 -y install --setopt=install_weak_deps=False ibm-plex-mono-fonts jetbrains-mono-fonts
+install -Dm644 -t /usr/share/fonts/orrery /ctx/branding/fonts/*.ttf
+install -Dm644 -t /usr/share/licenses/orrery-fonts /ctx/branding/fonts/OFL-*.txt
+fc-cache -f
+for font in Manrope 'IBM Plex Mono' 'JetBrains Mono' Sora Outfit 'Space Grotesk' 'Space Mono' 'Inter Tight' 'Share Tech Mono'; do
+  fc-list -q "$font" || { echo "The font $font is missing" >&2; exit 1; }
+done
+chmod -R u=rwX,go=rX /usr/share/plasma/look-and-feel/org.orrery.* /usr/share/wallpapers/Orrery* /usr/share/color-schemes/Orrery*
+[[ $(find /usr/share/plasma/look-and-feel -maxdepth 1 -name 'org.orrery.*.desktop' | wc -l) == 14 ]]
+
+# Bazzite's Portal and announcements don't open at sign-in. This blocks the services systemd makes from their start-up files,
+# so it also covers people who already have their own copy. On images without them it does nothing.
+for app in 'bazzite\x2dportal' 'bazzite\x2dannouncement'; do ln -sf /dev/null "/usr/lib/systemd/user/app-$app@autostart.service"; done
