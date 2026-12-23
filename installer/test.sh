@@ -2,7 +2,7 @@
 # Installs Orrery from the installer in a throwaway virtual machine, then starts the result.
 # Usage: installer/test.sh path/to/installer.iso output-folder
 # MODE=fresh (the default): install, check, then switch to bespoke-known-good. MODE=update: install the older
-# build in OLD, still following known-good, and let it update.
+# build in OLD, still following known-good, and let it update. MODE=compression: is the disk compressed, on main and bespoke?
 # Needs qemu, OVMF, mtools, dosfstools, socat, netpbm, jq, ssh and /dev/kvm. Screenshots go in the output folder.
 set -euo pipefail
 
@@ -121,6 +121,91 @@ wait_settled() {
   exit 1
 }
 wait_settled boot
+no_failed_units() {
+  local units
+  units=$(guest 'systemctl --failed --no-legend --plain' | cut -d' ' -f1 | xargs)
+  echo "Failed units: ${units:-none}" | tee -a "$out/results.txt"
+  [[ -z $units ]]
+}
+
+if [[ $mode == compression ]]; then
+  mounts() { guest 'findmnt -t btrfs -no TARGET,OPTIONS'; }
+  # Every mount of the disk says so, and there's at least /var and the home folders to look at.
+  mounts_say_so() {
+    local list
+    list=$(mounts)
+    echo "$list"
+    grep -q '^/var ' <<< "$list" && grep -q '^/var/home ' <<< "$list" && ! grep -qv 'compress=zstd:1' <<< "$list"
+  }
+  # really_compressed folder   Write 64 MB that compresses well, and ask the disk how it stored every piece of it. The kernel
+  # marks compressed pieces "encoded". "btrfs filesystem du" doesn't show compression.
+  really_compressed() {
+    guest "f=$1/orrery-compression-test; rm -f \$f; yes 'Orrery compression test' | head -c 64M > \$f; sync \$f
+      filefrag -v \$f | tail -n +4 | grep -v 'extents\\? found' > /run/pieces; rm \$f
+      echo \"$1: \$(grep -c encoded /run/pieces) of \$(wc -l < /run/pieces) pieces are compressed\"
+      [ -s /run/pieces ] && ! grep -qv encoded /run/pieces"
+  }
+  # look name   All of the checks. Sets good=yes if everything is compressed.
+  look() {
+    good=yes
+    { echo "### $1"; mounts; guest 'cat /proc/cmdline; cat /etc/fstab; journalctl -b --no-pager -q -o cat | grep -i "zstd compression"'; } >> "$out/compression.txt" 2>&1 || true
+    mounts_say_so > "$out/mounts-now.txt" || good=no
+    for folder in /var/lib /var/home/tester; do really_compressed "$folder" | tee -a "$out/results.txt" || good=no; done
+  }
+  again() { local id; id=$(guest cat /proc/sys/kernel/random/boot_id); guest systemctl reboot || true; wait_settled "$1" "$id"; }
+  note() { echo "$*" | tee -a "$out/results.txt"; }
+  # try_both image   The two proposed ways, each by itself, only in this throwaway machine.
+  try_both() {
+    note "== [$1] Trying a remount early in the start =="
+    guest 'cat > /etc/systemd/system/orrery-try-compress.service <<X
+[Unit]
+DefaultDependencies=no
+RequiresMountsFor=/var
+Before=sysinit.target systemd-tmpfiles-setup.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/mount -o remount,compress=zstd:1 /var
+X
+      mkdir -p /etc/systemd/system/sysinit.target.wants
+      ln -s ../orrery-try-compress.service /etc/systemd/system/sysinit.target.wants/'
+    again "$1-remount"
+    look "$1, remount of /var"
+    check "[$1, trial] One remount of /var compresses everything" [ "$good" = yes ]
+    guest 'systemctl status --no-pager orrery-try-compress; journalctl -b --no-pager -u orrery-try-compress' >> "$out/compression.txt" 2>&1 || true
+    check "[$1, trial] /sysroot is still read-only, and /var isn't" \
+      guest 'findmnt -no VFS-OPTIONS /sysroot | grep -qw ro && findmnt -no VFS-OPTIONS /var | grep -qw rw'
+    check "[$1, trial] The failed units are the same as before" [ "$(guest 'systemctl --failed --no-legend --plain' | cut -d' ' -f1 | xargs)" = "$failed_before" ]
+    guest 'rm /etc/systemd/system/orrery-try-compress.service /etc/systemd/system/sysinit.target.wants/orrery-try-compress.service'
+
+    note "== [$1] Trying it in the start-up options instead =="
+    flags=$(guest cat /proc/cmdline | tr ' ' '\n' | sed -n 's/^rootflags=//p')
+    guest "rpm-ostree kargs --replace=rootflags=$flags=$flags,compress=zstd:1" >> "$out/compression.txt" 2>&1 \
+      || guest "rpm-ostree kargs --delete=rootflags=$flags --append=rootflags=$flags,compress=zstd:1" >> "$out/compression.txt" 2>&1
+    again "$1-options"
+    look "$1, start-up options"
+    check "[$1, trial] The start-up options compress everything" [ "$good" = yes ]
+    check "[$1, trial] With one rootflags, holding both settings" \
+      [ "$(guest cat /proc/cmdline | tr ' ' '\n' | grep '^rootflags=')" = "rootflags=$flags,compress=zstd:1" ]
+    guest "rpm-ostree kargs --replace=rootflags=$flags,compress=zstd:1=$flags" >> "$out/compression.txt" 2>&1 \
+      || guest "rpm-ostree kargs --delete=rootflags=$flags,compress=zstd:1 --append=rootflags=$flags" >> "$out/compression.txt" 2>&1
+  }
+  for now_on in main bespoke; do
+    if [[ $now_on == bespoke ]]; then
+      guest "bootc switch --enforce-container-sigpolicy $image:bespoke-known-good" > "$out/switch.txt" 2>&1
+      again bespoke
+      # KDE's first run may still be in this version. It would hold up nothing here, but nothing needs it either.
+      check "bespoke is running" [ "$(guest bootc status --json | jq -r .status.booted.image.image.image)" = "$image:bespoke-known-good" ]
+    fi
+    note "== $now_on, as it's published =="
+    look "$now_on, as published"
+    check "[$now_on] findmnt shows compress=zstd:1 on every btrfs mount, and new files are really compressed" [ "$good" = yes ]
+    failed_before=$(guest 'systemctl --failed --no-legend --plain' | cut -d' ' -f1 | xargs)
+    if [[ $good == no ]]; then try_both "$now_on"; fi
+  done
+  exit "$failed"
+fi
+
 echo "Starts so far: $(guest 'journalctl --list-boots --no-pager -q | wc -l')" | tee -a "$out/results.txt"
 sleep 30
 shot signed-out
@@ -232,12 +317,6 @@ restart_watching() {
     pnmtopng "$work/shot.ppm" > "$out/$1/$n.png" 2>/dev/null || true
   done
   wait_settled "$1" "$id"
-}
-no_failed_units() {
-  local units
-  units=$(guest 'systemctl --failed --no-legend --plain' | cut -d' ' -f1 | xargs)
-  echo "Failed units: ${units:-none}" | tee -a "$out/results.txt"
-  [[ -z $units ]]
 }
 guest 'cat /boot/grub2/grub.cfg; echo "### grubenv"; grub2-editenv /boot/grub2/grubenv list; echo "### fstab"; cat /etc/fstab; echo "### mounts"; findmnt -A' \
   > "$out/boot-and-mounts.txt" 2>&1 || true
