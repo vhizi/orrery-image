@@ -24,6 +24,9 @@ Theme=org.orrery.tac.desktop
 [kcminputrc][Mouse]
 cursorTheme=OrreryTacticalBridge
 
+[kdeglobals][Sounds]
+Theme=orrery-relays
+
 [kwinrc][org.kde.kdecoration2]
 library=org.kde.breeze
 theme=Breeze

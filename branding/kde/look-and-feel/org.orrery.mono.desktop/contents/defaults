@@ -24,6 +24,9 @@ Theme=org.orrery.mono.desktop
 [kcminputrc][Mouse]
 cursorTheme=OrreryMonolith
 
+[kdeglobals][Sounds]
+Theme=orrery-single-tones
+
 [kwinrc][org.kde.kdecoration2]
 library=org.kde.breeze
 theme=Breeze

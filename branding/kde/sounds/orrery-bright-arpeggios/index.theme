@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=Orrery Bright arpeggios
+Comment=Orrery’s Bright arpeggios sounds (Spectrum holo, Spectrum holo classic)
+Inherits=ocean,freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

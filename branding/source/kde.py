@@ -281,6 +281,10 @@ def splash_qml(t, light, c123):
                          'p3': P3_ANGLE, 'line': line, 'glow': f'{glow:.2f}'}
 
 # ---------- 3. look-and-feel defaults ----------
+SOUND_KEYS = {'Soft pads': 'soft-pads', 'Bright arpeggios': 'bright-arpeggios', 'Relays and clicks': 'relays',
+              'Glass chimes': 'glass-chimes', 'Sonar': 'sonar', 'Pop synth': 'pop-synth', 'Paper and print': 'paper-and-print',
+              'Single tones': 'single-tones', 'Machine shop': 'machine-shop'}
+
 def defaults(t, light):
     body = first_font(t['type']['body'])
     mono_theme = 'Mono' in body or body.endswith('Mono')
@@ -293,6 +297,7 @@ def defaults(t, light):
             f'[plasmarc][Theme]\nname={"default" if light else "breeze-dark"}\n\n'
             f'[ksplashrc][KSplash]\nTheme={lnf_id(t)}\n\n'
             f'[kcminputrc][Mouse]\ncursorTheme=Orrery{slug(t)}\n\n'
+            f'[kdeglobals][Sounds]\nTheme=orrery-{SOUND_KEYS[t["sound_set"]]}\n\n'
             f'[kwinrc][org.kde.kdecoration2]\nlibrary=org.kde.breeze\ntheme=Breeze\n\n'
             f'[Wallpaper]\nImage=Orrery{slug(t)}\n')
 

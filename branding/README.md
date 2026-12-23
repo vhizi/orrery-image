@@ -126,3 +126,31 @@ Added 23 December 2026 by the project lead (build order item 3). All nine motif 
   template, so each theme draws them in its own line, glow, cursor and texture.
 - These tiles are the design: the cursor trail, card art, Helm trim and boot flash each draw the motif in QML from the
   same shapes when that feature is built. Nothing ships them as pictures in the image yet.
+
+## Sound sets (`kde/sounds/`)
+Added 23 December 2026 by the project lead (build order item 4). Remake with `python3 source/sounds.py` (numpy, scipy,
+ffmpeg with libvorbis). Nine sound sets, one per Juno shell family, all synthesised from scratch: no samples, nothing
+borrowed. Each is a freedesktop sound theme, `orrery-<set>`, installed to `/usr/share/sounds/` by `install-kde.sh` and
+chosen by each look-and-feel package (`[Sounds] Theme`).
+
+| Set | Themes | Character |
+|---|---|---|
+| Soft pads | Calm companion | Warm detuned pads in a large soft room |
+| Bright arpeggios | Spectrum holo, Spectrum holo classic | Bright plucked arpeggios with a ping-pong echo |
+| Relays and clicks | Tactical bridge, Colour-coded bridge | Relay clicks and short square beeps, dry |
+| Glass chimes | Aurora glass | Bell-like glass with long shimmering decay |
+| Sonar | Abyssal, Reef | Pings with a slight pitch fall and deep echoes |
+| Pop synth | Technicolour day, Technicolour night | Punchy filtered synth plucks |
+| Paper and print | Riso print | Pencil taps and a brush of paper |
+| Single tones | Monolith, Spectrum monolith | One pure tone per event (two for warnings and errors) |
+| Machine shop | Industrial | Struck metal with a hiss of air |
+
+- **Events** (the same gesture in every set, so a sound means the same thing in any theme): notification, warning,
+  error, complete, device plugged in and out, sign-in, plus Orrery's own: `orrery-juno` (Juno speaks up),
+  `orrery-launch` (a game launches), `orrery-unlock`, `orrery-card` (a card is revealed). Anything else falls back to
+  KDE's Ocean sounds.
+- **Loudness:** every sound is levelled to about -20 dBFS RMS with peaks at -3 dBFS, and short events are capped
+  (notifications 1.4 s, sign-in 4 s), so no set is louder or longer than another.
+- Preview: `preview/sounds/<set>.oga` plays every event in the order above.
+- Not done yet: the Deep space start-up score, Juno's own three-note motif (comes at the naming moment), and the
+  in-game rule that only Juno and Interrupts make sound while a game runs.

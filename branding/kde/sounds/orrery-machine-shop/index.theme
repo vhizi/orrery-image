@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=Orrery Machine shop
+Comment=Orrery’s Machine shop sounds (Industrial)
+Inherits=ocean,freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

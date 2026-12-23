@@ -24,6 +24,9 @@ Theme=org.orrery.aby.desktop
 [kcminputrc][Mouse]
 cursorTheme=OrreryAbyssal
 
+[kdeglobals][Sounds]
+Theme=orrery-sonar
+
 [kwinrc][org.kde.kdecoration2]
 library=org.kde.breeze
 theme=Breeze

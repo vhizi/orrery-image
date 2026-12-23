@@ -24,6 +24,9 @@ Theme=org.orrery.reef.desktop
 [kcminputrc][Mouse]
 cursorTheme=OrreryReef
 
+[kdeglobals][Sounds]
+Theme=orrery-sonar
+
 [kwinrc][org.kde.kdecoration2]
 library=org.kde.breeze
 theme=Breeze
