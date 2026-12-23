@@ -310,7 +310,7 @@ if [[ $scenario == good && ${GREENBOOT:-on} == on ]]; then
   # greenboot alone marks good starts now, and the boot menu must look the same as with Fedora's timer.
   marked='grub2-editenv /boot/grub2/grubenv list | grep -qx boot_success=1'
   check "[good] greenboot marked the start as good, with nobody signed in" \
-    guest "! grep -qs '^CLASS=user' /run/systemd/sessions/* && $marked"
+    guest "! loginctl list-sessions --no-legend | grep -qw tester && $marked"
   guest 'cat /boot/grub2/grub.cfg; echo "### grubenv"; grub2-editenv /boot/grub2/grubenv list' > "$out/boot-menu.txt" 2>&1 || true
   id=$(boot_id)
   mkdir -p "$out/menu"
@@ -438,11 +438,14 @@ undone "$bad" "$reason"
 if [[ $scenario == failed-* ]]; then
   left=$(guest "journalctl -u orrery-boot-settle.service --since @$since_time -o cat --no-pager" | sed -n 's/^Starts left after this one: //p' | xargs)
   by_itself=$(guest "journalctl -u greenboot-healthcheck.service --since @$since_time -o cat --no-pager -q" | grep -c 'restarting the system' || true)
+  failed_starts=$(guest "journalctl -u greenboot-healthcheck.service --since @$since_time -o json --output-fields=_BOOT_ID --no-pager -q -g 'required health-check failed'" | jq -r ._BOOT_ID | sort -u | wc -l)
   if [[ $scenario == failed-signed-in ]]; then
     check "It had all three starts, and each used up one try" is "$left" "2 1 0"
     check "greenboot only restarted the two with nobody signed in" is "$by_itself" 2
   else
-    check "It went back on the very next start" is "$left" 2
+    # The good version writes a count too, on the start that goes back: -1 from the boot menu, 0 if Linux does the counting.
+    check "The update failed on one start only" is "$failed_starts" 1
+    check "It went back on the very next start (counts: $left)" grep -qxE '2 (-1|0)' <<< "$left"
     check "And greenboot never restarted it" is "$by_itself" 0
   fi
   check "Nothing is left behind" guest 'test ! -e /boot/orrery-stuck'
