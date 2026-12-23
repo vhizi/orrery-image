@@ -22,7 +22,7 @@ name=breeze-dark
 Theme=org.orrery.aby.desktop
 
 [kcminputrc][Mouse]
-cursorTheme=breeze_cursors
+cursorTheme=OrreryAbyssal
 
 [kwinrc][org.kde.kdecoration2]
 library=org.kde.breeze

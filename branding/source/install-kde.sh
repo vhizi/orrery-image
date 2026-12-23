@@ -11,6 +11,7 @@ mkdir -p "$S/plasma/look-and-feel" "$S/color-schemes" "$S/wallpapers"
 cp -r "$B"/kde/look-and-feel/org.orrery.* "$S/plasma/look-and-feel/"
 cp "$B"/kde/color-schemes/Orrery*.colors "$S/color-schemes/"
 mkdir -p "$S/konsole" && cp "$B"/kde/konsole/Orrery*.colorscheme "$S/konsole/"
+mkdir -p "$S/icons" && cp -r "$B"/kde/cursors/Orrery* "$S/icons/"   # cursor themes; -r keeps the alias symlinks
 for d in "$B"/kde/wallpapers/Orrery*; do
   n=$(basename "$d"); stem=$(cat "$d/source")
   mkdir -p "$S/wallpapers/$n/contents/images"

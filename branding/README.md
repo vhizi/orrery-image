@@ -101,3 +101,18 @@ Added 23 December 2026 by the project lead (build order item 1). Remake with `py
   the screen locker (authentication, fingerprint and smart card prompts, virtual keyboard, session switching), and
   restyle only the visible parts. Test in a VM: lock, wrong password, right password, Caps Lock, switch user, and that
   locking during a game never shows the game's name.
+
+## Cursors (`kde/cursors/`)
+Added 23 December 2026 by the project lead (build order item 2). Remake with `python3 source/cursors.py` (needs
+rsvg-convert). One Xcursor theme per Orrery theme, `Orrery<Name>`, installed to `/usr/share/icons/` by
+`install-kde.sh`, and chosen by each look-and-feel package (`cursorTheme` in its defaults).
+- **The shapes are the canvas's own** (the Foundations boards' seven-cursor set: pointer, link, text, busy, move, resize,
+  not allowed), drawn by the same code. Two additions for real use: a thin halo in the theme's background colour so every
+  cursor stays visible on any page, and "progress" (busy but still clickable) is the pointer with a small turning ring.
+- **11 cursors** with all their usual names (left_ptr, pointer/hand2, text/xterm, wait, progress, move/fleur, four
+  resize directions, not-allowed and the old hash names), at 24, 30, 36, 48, 60, 72 and 96 px. Busy and progress turn
+  in 12 frames. Anything else (crosshair, help, zoom, drag-and-drop) comes from Breeze (`Inherits=breeze_cursors`).
+- Preview: `preview/cursors/all-themes.png`, each cursor on its theme's background and on light grey.
+- Test in a VM: the hotspot of every cursor lands where it points (the dot and reticle pointers click at their centre,
+  the drop at its tip), the busy ring turns, sizes follow KDE's cursor size setting, and resize cursors appear on
+  window edges and corners.
