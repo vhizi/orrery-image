@@ -21,7 +21,11 @@ for n in $(seq -w 1 240); do
   if [[ -n $password && $typed == 0 && $((10#$n)) == 60 ]]; then
     for c in w r o n g; do monitor "sendkey $c"; sleep 0.2; done; monitor "screendump $out/$n-dots.png -f png"; sleep 1; monitor "sendkey ret"; typed=1
   elif [[ -n $password && $typed == 1 && $((10#$n)) == 90 ]]; then
-    for ((i = 0; i < ${#password}; i++)); do monitor "sendkey ${password:i:1}"; sleep 0.2; done
+    monitor "screendump $out/$n-after-wrong.png -f png"; sleep 0.3
+    for ((i = 0; i < ${#password}; i++)); do
+      monitor "sendkey ${password:i:1}"; sleep 0.3
+      [[ $i == 0 ]] && { monitor "screendump $out/$n-first-dot.png -f png"; sleep 0.3; }
+    done
     monitor "screendump $out/$n-dots.png -f png"; sleep 1; monitor "sendkey ret"; typed=2
   fi
 done
