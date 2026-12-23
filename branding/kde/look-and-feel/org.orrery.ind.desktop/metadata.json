@@ -1,0 +1,16 @@
+{
+  "KPackageStructure": "Plasma/LookAndFeel",
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "Orrery"
+      }
+    ],
+    "Description": "Orrery\u2019s Industrial theme for KDE: colours, window frames, splash and wallpaper",
+    "Id": "org.orrery.ind.desktop",
+    "Name": "Orrery Industrial",
+    "Version": "1.0"
+  },
+  "X-Plasma-APIVersion": "2",
+  "X-Plasma-MainScript": "defaults"
+}

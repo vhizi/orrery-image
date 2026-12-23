@@ -1,0 +1,12 @@
+{
+  "KPackageStructure": "Wallpaper/Images",
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "Orrery"
+      }
+    ],
+    "Id": "OrreryColourCodedBridge",
+    "Name": "Orrery Colour-coded bridge"
+  }
+}

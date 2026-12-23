@@ -1,0 +1,32 @@
+[kdeglobals][KDE]
+widgetStyle=Breeze
+
+[kdeglobals][General]
+ColorScheme=OrreryIndustrial
+font=Share Tech Mono,10
+menuFont=Share Tech Mono,10
+toolBarFont=Share Tech Mono,10
+smallestReadableFont=Share Tech Mono,8
+fixed=Share Tech Mono,10
+
+[kdeglobals][WM]
+activeFont=Share Tech Mono,10
+
+[kdeglobals][Icons]
+Theme=breeze-dark
+
+[plasmarc][Theme]
+name=breeze-dark
+
+[KSplash]
+Theme=org.orrery.ind.desktop
+
+[kcminputrc][Mouse]
+cursorTheme=breeze_cursors
+
+[kwinrc][org.kde.kdecoration2]
+library=org.kde.breeze
+theme=Breeze
+
+[Wallpaper]
+Image=OrreryIndustrial

@@ -1,0 +1,32 @@
+[kdeglobals][KDE]
+widgetStyle=Breeze
+
+[kdeglobals][General]
+ColorScheme=OrreryRisoPrint
+font=Space Mono,10
+menuFont=Space Mono,10
+toolBarFont=Space Mono,10
+smallestReadableFont=Space Mono,8
+fixed=Space Mono,10
+
+[kdeglobals][WM]
+activeFont=Space Mono,10
+
+[kdeglobals][Icons]
+Theme=breeze
+
+[plasmarc][Theme]
+name=default
+
+[KSplash]
+Theme=org.orrery.riso.desktop
+
+[kcminputrc][Mouse]
+cursorTheme=breeze_cursors
+
+[kwinrc][org.kde.kdecoration2]
+library=org.kde.breeze
+theme=Breeze
+
+[Wallpaper]
+Image=OrreryRisoPrint
