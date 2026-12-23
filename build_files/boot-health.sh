@@ -3,7 +3,9 @@
 set -ouex pipefail
 
 rpm -q greenboot || dnf5 -y install --setopt=install_weak_deps=False greenboot
-# Its default checks need the internet, and being offline must never undo an update.
+# Shows the "Restart" button after a failed start.
+command -v notify-send || dnf5 -y install --setopt=install_weak_deps=False libnotify
+# greenboot's default checks need the internet, and being offline must never undo an update.
 if rpm -q greenboot-default-health-checks; then exit 1; fi
 [[ $(find /usr/lib/greenboot /etc/greenboot -name '*dns*' -o -name '*watchdog*' -o -name '*update_platforms*') == "" ]]
 grep -q boot_counter /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg
@@ -14,6 +16,11 @@ systemctl enable greenboot-healthcheck.service greenboot-set-rollback-trigger.se
 # when nobody uses it for a while. That stops everything that needs /boot, so an update could silently never be installed
 # and our count could run at the wrong time. Orrery's /boot is always mounted, so switch that off. One set in fstab wins.
 ln -sf /dev/null /usr/lib/systemd/system/boot.automount
+
+# Fedora marks every start as good once someone has been signed in for 2 minutes. The boot menu would then neither count a
+# failed start nor go back from it. Only greenboot may say a start was good.
+mkdir -p /etc/systemd/user
+ln -s /dev/null /etc/systemd/user/grub-boot-success.timer
 
 # Ours are linked in /usr, so nothing on the machine can switch them off by accident.
 cd /usr/lib/systemd
