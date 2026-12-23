@@ -5,7 +5,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 mkdir -p "$W/bin" "$W/boot" "$W/store"
-sed -e "s#/boot/grub2#$W/boot#g; s#/var/lib/orrery/boot-health#$W/store#; s#/run/orrery-failed-check#$W/failed#; s#/run/orrery-start-counted#$W/counted#g; s#/run/systemd/ask-password#$W/ask#g; s#\[\[ -w /boot \]\]#true#" \
+sed -e "s#/boot/grub2#$W/boot#g; s#/var/lib/orrery/boot-health#$W/store#; s#/run/orrery-failed-check#$W/failed#; s#/run/orrery-start-counted#$W/counted#g; s#/run/systemd/ask-password#$W/ask#g; s#/boot/orrery-stuck#$W/orrery-stuck#g; s#\[\[ -w /boot \]\]#true#" \
   system_files/usr/libexec/orrery/boot-health > "$W/bh"
 cat > "$W/bin/grub2-editenv" <<'E'
 #!/usr/bin/env bash
@@ -22,6 +22,8 @@ printf '#!/usr/bin/env bash\nif [[ $1 == show ]]; then cat %s/health; else echo 
 printf '#!/usr/bin/env bash\ncat %s/fs 2>/dev/null || echo ext2/ext3\n' "$W" > "$W/bin/stat"
 printf '#!/usr/bin/env bash\necho /dev/vda3\n' > "$W/bin/findmnt"
 printf '#!/usr/bin/env bash\ncat %s/types 2>/dev/null || printf "part\\ndisk\\n"\n' "$W" > "$W/bin/lsblk"
+printf '#!/usr/bin/env bash\n[[ ! -e %s/no-screen ]] && echo "SCREEN $*"\n' "$W" > "$W/bin/plymouth"
+printf '#!/usr/bin/env bash\nexit 0\n' | tee "$W/bin/sleep" "$W/bin/journalctl" > /dev/null
 chmod +x "$W"/bin/*
 
 env_file=$W/boot/grubenv log=$W/store/rejected.jsonl failed=0
@@ -29,6 +31,7 @@ image() { [[ $1 == null ]] && echo null || echo "{\"image\":{\"imageDigest\":\"s
 # state booted staged rollback
 state() { echo "{\"spec\":{\"image\":{\"image\":\"x/y:z\"}},\"status\":{\"booted\":$(image "$1"),\"staged\":$(image "$2"),\"rollback\":$(image "$3"),\"rollbackQueued\":${4:-null}}}" > "$W/status"; }
 vars() { printf '%s\n' "$@" > "$env_file"; }
+fresh() { rm -f "$W/orrery-stuck"; }
 bh() { got=$(PATH=$W/bin:$PATH bash "$W/bh" "$@" 2>&1); code=$?; }
 # want "what" exit-code text-in-output text-in-boot-variables   ("-" means don't look)
 want() {
@@ -87,6 +90,35 @@ echo active > "$W/health"; bh deadline; want "Checks passed: no restart" 0 "" -
 vars; echo inactive > "$W/health"; bh deadline; want "No update: no restart" 0 "" -
 [[ $got != *RESTART* ]] || failed=1
 
+# Stuck twice in a row goes back early. Only the same update, and only in a row.
+note=$W/orrery-stuck once="Trying once more" back="Going back to the last good version"
+noted() { if [[ $(cat "$note" 2>/dev/null) != "$1" ]]; then echo "FAIL: the note says '$(cat "$note" 2>/dev/null)', not '$1'"; failed=1; fi; }
+echo 'decrement boot_counter' > "$W/boot/grub.cfg"; state E null A; echo activating > "$W/health"; rm -f "$note"
+vars greenboot_next_deployment_id=sha256:E boot_counter=2 boot_success=0
+bh deadline; want "Stuck once: says so, and keeps the count" 0 "$once" "greenboot_next_deployment_id=sha256:E boot_counter=2 boot_success=0"; noted "sha256:E 1"
+bh announce; want "The next start says it's trying once more" 0 "$once" -
+vars greenboot_next_deployment_id=sha256:E boot_counter=1 boot_success=0
+bh deadline; want "Stuck twice in a row: no starts left, so the menu goes back" 0 "$back" "greenboot_next_deployment_id=sha256:E boot_counter=0 boot_success=0"; noted "sha256:E 2"
+[[ $got == *RESTART* && $got != *WENT-BACK* ]]; code=$?; want "The menu does the going back, after a restart" 0 - -
+state A null E true; bh announce; want "The start that goes back says so" 0 "$back" -
+bh tidy; want "Once the checks have run, the note is gone" 0 - -; noted ""
+state E null A; vars greenboot_next_deployment_id=sha256:E boot_counter=2 boot_success=0
+bh deadline; bh tidy; vars greenboot_next_deployment_id=sha256:E boot_counter=1 boot_success=0
+bh deadline; want "Stuck, then a failed check, then stuck: not in a row, so the count is kept" 0 "$once" "greenboot_next_deployment_id=sha256:E boot_counter=1 boot_success=0"
+echo "sha256:OLD 1" > "$note"; bh deadline; want "Another update got stuck before: starts from one" 0 "$once" -; noted "sha256:E 1"
+rm "$note"; vars greenboot_next_deployment_id=sha256:E boot_counter=0 boot_success=0
+bh deadline; want "Stuck once on the last try: goes back anyway, and says so" 0 "$back" -
+echo "sha256:E 1" > "$note"; state A E null; bh arm; want "A new update starts with a clean note" 0 "3 starts" -; noted ""
+echo "sha256:OLD 1" > "$note"; vars greenboot_next_deployment_id=sha256:E; bh announce; want "A note about another update says nothing" 0 "" -; [[ -z $got ]] || { echo "FAIL: said $got"; failed=1; }
+rm "$note"; mkdir "$note"; state E null A; vars greenboot_next_deployment_id=sha256:E boot_counter=2 boot_success=0; touch "$W/no-screen"
+mkdir "$note/orrery-stuck.new"; bh deadline; want "The note can't be written and there's no screen: still restarts, with the full count" 0 RESTART "greenboot_next_deployment_id=sha256:E boot_counter=2 boot_success=0"
+rm -rf "$note" "$W/no-screen"
+echo 'blscfg' > "$W/boot/grub.cfg"; vars greenboot_next_deployment_id=sha256:E boot_counter=3 boot_success=0; rm -f "$W/counted"
+bh deadline; want "The menu doesn't count, stuck once: one try used" 0 "$once" "greenboot_next_deployment_id=sha256:E boot_success=0 boot_counter=2"; rm "$W/counted"
+[[ $got != *WENT-BACK* ]]; code=$?; want "And no going back yet" 0 - -
+bh deadline; want "The menu doesn't count, stuck twice: Linux goes back" 0 WENT-BACK "greenboot_next_deployment_id=sha256:E boot_counter=0 boot_success=0"
+rm -f "$note" "$W/counted"
+
 # A boot menu that doesn't count starts.
 echo 'blscfg' > "$W/boot/grub.cfg"
 lacks() { if [[ $got == *"$1"* ]]; then echo "FAIL: it shouldn't have said $1"; failed=1; fi; }
@@ -95,9 +127,9 @@ vars greenboot_next_deployment_id=sha256:E boot_counter=3 boot_success=0
 bh settle; want "The menu doesn't count: Linux uses up a start" 0 "2 left" "greenboot_next_deployment_id=sha256:E boot_success=0 boot_counter=2"
 bh settle; want "Only once per start" 0 "left after this one: 2" "greenboot_next_deployment_id=sha256:E boot_success=0 boot_counter=2"
 echo activating > "$W/health"; rm "$W/counted"; vars greenboot_next_deployment_id=sha256:E boot_counter=2
-bh deadline; want "Stuck with a start left: restarts" 0 RESTART "greenboot_next_deployment_id=sha256:E boot_counter=1"; lacks WENT-BACK
-rm "$W/counted"; bh deadline; want "Stuck on the last start: goes back" 0 WENT-BACK "greenboot_next_deployment_id=sha256:E boot_counter=0"
-rm "$W/counted"; touch "$W/cant-go-back"; bh deadline; want "Going back fails: still restarts, to try again" 0 "RESTART" "greenboot_next_deployment_id=sha256:E boot_counter=0"; rm "$W/cant-go-back"; touch "$W/counted"
+fresh; bh deadline; want "Stuck with a start left: restarts" 0 RESTART "greenboot_next_deployment_id=sha256:E boot_counter=1"; lacks WENT-BACK
+fresh; rm "$W/counted"; bh deadline; want "Stuck on the last start: goes back" 0 WENT-BACK "greenboot_next_deployment_id=sha256:E boot_counter=0"
+rm "$W/counted"; touch "$W/cant-go-back"; fresh; bh deadline; want "Going back fails: still restarts, to try again" 0 "RESTART" "greenboot_next_deployment_id=sha256:E boot_counter=0"; rm "$W/cant-go-back"; touch "$W/counted"
 state A null E; bh deadline; want "Already back on the old version: no restart" 0 "" -; lacks RESTART
 rm "$W/counted"; bh settle; want "No starts left: the count stays at 0" 0 "" "greenboot_next_deployment_id=sha256:E boot_counter=0"
 echo 'decrement boot_counter' > "$W/boot/grub.cfg"; state E null A; vars greenboot_next_deployment_id=sha256:E boot_counter=2
@@ -148,14 +180,14 @@ exit 0
 X2
 chmod +x "$W/bin/sleep"; mkdir "$W/ask"
 echo blscfg > "$W/boot/grub.cfg"; state E null A
-prompt() { : > "$W/sleeps"; rm -f "$W/counted" "$W/finishes" "$W/ask-again" "$W"/ask/*; touch "$W/ask/ask.first"; echo activating > "$W/health"
+prompt() { fresh; : > "$W/sleeps"; rm -f "$W/counted" "$W/finishes" "$W/ask-again" "$W"/ask/*; touch "$W/ask/ask.first"; echo activating > "$W/health"
   vars greenboot_next_deployment_id=sha256:E boot_counter=2; }
 waits() { if [[ $(xargs < "$W/sleeps") != "$1" ]]; then echo "FAIL: waited '$(xargs < "$W/sleeps")', not '$1'"; failed=1; fi; }
 prompt; touch "$W/finishes"; bh deadline; want "A password prompt, then it finishes: no restart" 0 "waiting for a password" "greenboot_next_deployment_id=sha256:E boot_counter=2"
 lacks RESTART; waits "5 5 5 480"
-prompt; bh deadline; want "A password prompt, then it's still stuck 8 minutes later: restarts" 0 RESTART "greenboot_next_deployment_id=sha256:E boot_counter=1"; waits "5 5 5 480"
+prompt; bh deadline; want "A password prompt, then it's still stuck 8 minutes later: restarts" 0 RESTART "greenboot_next_deployment_id=sha256:E boot_counter=1"; waits "5 5 5 480 10"
 prompt; touch "$W/ask-again" "$W/finishes"; bh deadline; want "A second prompt after the first: waits again" 0 "waiting for a password" -; lacks RESTART; waits "5 5 5 480 5 480"
-prompt; rm "$W"/ask/*; touch "$W/ask/sck.other"; bh deadline; want "Other files there aren't a prompt: restarts" 0 RESTART -; waits ""
+prompt; rm "$W"/ask/*; touch "$W/ask/sck.other"; bh deadline; want "Other files there aren't a prompt: restarts" 0 RESTART -; waits "10"
 prompt; vars boot_success=1; bh deadline; want "A prompt with no update: does nothing" 0 "" -; lacks RESTART; lacks waiting; waits ""
 
 # The update timer check. The stand-in answers from three files: enabled, active, and a job waiting to start.
