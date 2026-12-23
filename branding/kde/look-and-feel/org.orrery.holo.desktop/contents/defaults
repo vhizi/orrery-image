@@ -1,0 +1,32 @@
+[kdeglobals][KDE]
+widgetStyle=Breeze
+
+[kdeglobals][General]
+ColorScheme=OrrerySpectrumHoloClassic
+font=IBM Plex Mono,10
+menuFont=IBM Plex Mono,10
+toolBarFont=IBM Plex Mono,10
+smallestReadableFont=IBM Plex Mono,8
+fixed=IBM Plex Mono,10
+
+[kdeglobals][WM]
+activeFont=IBM Plex Mono,10
+
+[kdeglobals][Icons]
+Theme=breeze-dark
+
+[plasmarc][Theme]
+name=breeze-dark
+
+[KSplash]
+Theme=org.orrery.holo.desktop
+
+[kcminputrc][Mouse]
+cursorTheme=breeze_cursors
+
+[kwinrc][org.kde.kdecoration2]
+library=org.kde.breeze
+theme=Breeze
+
+[Wallpaper]
+Image=OrrerySpectrumHoloClassic

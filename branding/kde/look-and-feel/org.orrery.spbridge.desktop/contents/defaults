@@ -1,0 +1,32 @@
+[kdeglobals][KDE]
+widgetStyle=Breeze
+
+[kdeglobals][General]
+ColorScheme=OrreryColourCodedBridge
+font=JetBrains Mono,10
+menuFont=JetBrains Mono,10
+toolBarFont=JetBrains Mono,10
+smallestReadableFont=JetBrains Mono,8
+fixed=JetBrains Mono,10
+
+[kdeglobals][WM]
+activeFont=JetBrains Mono,10
+
+[kdeglobals][Icons]
+Theme=breeze-dark
+
+[plasmarc][Theme]
+name=breeze-dark
+
+[KSplash]
+Theme=org.orrery.spbridge.desktop
+
+[kcminputrc][Mouse]
+cursorTheme=breeze_cursors
+
+[kwinrc][org.kde.kdecoration2]
+library=org.kde.breeze
+theme=Breeze
+
+[Wallpaper]
+Image=OrreryColourCodedBridge
