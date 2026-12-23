@@ -226,6 +226,10 @@ tail -1 "$results"
 
 say "== 4. Are updates checked against Orrery's key? =="
 guest cat /etc/containers/policy.json > "$out/4-orrery-policy.json" || true
+# bootc's "signed" setting only looks at the default rule, so it wouldn't notice Orrery's own rule going missing.
+check "The rule that Orrery must be signed with Orrery's key is there" jq -e '.transports.docker["ghcr.io/vhizi/orrery"]
+  == [{type: "sigstoreSigned", keyPath: "/etc/pki/containers/orrery.pub", signedIdentity: {type: "matchRepository"}}]' "$out/4-orrery-policy.json"
+check "And the key is Orrery's" is "$(guest cat /etc/pki/containers/orrery.pub)" "$(cat "$(dirname "$0")/../cosign.pub")"
 check "Checking for updates works with Orrery's key" \
   guest 'bootc upgrade --check' > "$out/4-right-key.log" 2>&1
 tail -3 "$out/4-right-key.log"
