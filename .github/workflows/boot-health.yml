@@ -43,6 +43,10 @@ jobs:
           - {id: "new-restart-button", name: "New install: stuck, signed in, Restart pressed", machine: new, scenario: restart-button, versions: "good stuck stuck-signed-in", greenboot: "on"}
           - {id: "btrfs-signed-in", name: "/boot inside btrfs: stuck, but someone signed in", machine: new, layout: btrfs-boot, scenario: signed-in, versions: "good stuck stuck-signed-in", greenboot: "on"}
           - {id: "btrfs-restart-button", name: "/boot inside btrfs: stuck, signed in, Restart pressed", machine: new, layout: btrfs-boot, scenario: restart-button, versions: "good stuck stuck-signed-in", greenboot: "on"}
+          - {id: "new-failed-signed-in", name: "New install: a check fails, but someone signed in", machine: new, scenario: failed-signed-in, versions: "good broken-service broken-signed-in", greenboot: "on"}
+          - {id: "new-failed-restart-button", name: "New install: a check fails, signed in, Restart pressed", machine: new, scenario: failed-restart-button, versions: "good broken-service broken-signed-in", greenboot: "on"}
+          - {id: "btrfs-failed-signed-in", name: "/boot inside btrfs: a check fails, but someone signed in", machine: new, layout: btrfs-boot, scenario: failed-signed-in, versions: "good broken-service broken-signed-in", greenboot: "on"}
+          - {id: "btrfs-failed-restart-button", name: "/boot inside btrfs: a check fails, signed in, Restart pressed", machine: new, layout: btrfs-boot, scenario: failed-restart-button, versions: "good broken-service broken-signed-in", greenboot: "on"}
           - {id: "new-crash", name: "New install: Linux crashes", machine: new, scenario: crash, versions: "good crash", greenboot: "on"}
           - {id: "new-later", name: "New install: newer version, then a failed check", machine: new, scenario: later, versions: "good fixed", greenboot: "on"}
           - {id: "existing-good", name: "Switched from Kinoite: good update, 5 starts", machine: existing, scenario: good, versions: "good", greenboot: "on"}
@@ -83,7 +87,7 @@ jobs:
           versions=(start ${{ matrix.versions }})
           for version in "${versions[@]}"; do
             sudo podman build -q --pull=never -f tests/boot-health/Containerfile --target "$version" \
-              --build-arg BASE=localhost:5000/orrery:base --build-arg START=localhost:5000/orrery:start --build-arg STUCK=localhost:5000/orrery:stuck \
+              --build-arg BASE=localhost:5000/orrery:base --build-arg START=localhost:5000/orrery:start --build-arg STUCK=localhost:5000/orrery:stuck --build-arg BROKEN=localhost:5000/orrery:broken-service \
               -t "localhost:5000/orrery:$version" .
             sudo podman push -q --tls-verify=false "localhost:5000/orrery:$version"
           done

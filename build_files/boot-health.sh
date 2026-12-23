@@ -17,6 +17,11 @@ systemctl enable greenboot-healthcheck.service greenboot-set-rollback-trigger.se
 # and our count could run at the wrong time. Orrery's /boot is always mounted, so switch that off. One set in fstab wins.
 ln -sf /dev/null /usr/lib/systemd/system/boot.automount
 
+# Fedora marks every start as good once someone has been signed in for 2 minutes. The boot menu would then neither count a
+# failed start nor go back from it. Only greenboot may say a start was good.
+mkdir -p /etc/systemd/user
+ln -s /dev/null /etc/systemd/user/grub-boot-success.timer
+
 # Ours are linked in /usr, so nothing on the machine can switch them off by accident.
 cd /usr/lib/systemd
 link() { mkdir -p "$1.wants" && ln -sf "../$2" "$1.wants/$2"; }

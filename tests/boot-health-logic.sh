@@ -5,7 +5,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 mkdir -p "$W/bin" "$W/boot" "$W/store"
-sed -e "s#/boot/grub2#$W/boot#g; s#/var/lib/orrery/boot-health#$W/store#; s#/run/orrery-failed-check#$W/failed#; s#/run/orrery-start-counted#$W/counted#g; s#/run/systemd/ask-password#$W/ask#g; s#/boot/orrery-stuck#$W/orrery-stuck#g; s#/run/systemd/sessions#$W/sessions#g; s#/run/orrery-start-failed#$W/start-failed#g; s#/run/orrery-restart-choice#$W/choice#g; s#\[\[ -w /boot \]\]#true#" \
+sed -e "s#/boot/grub2#$W/boot#g; s#/var/lib/orrery/boot-health#$W/store#; s#/run/orrery-failed-check#$W/failed#; s#/run/orrery-start-counted#$W/counted#g; s#/run/systemd/ask-password#$W/ask#g; s#/boot/orrery-stuck#$W/orrery-stuck#g; s#/run/systemd/sessions#$W/sessions#g; s#/run/orrery-start-failed#$W/start-failed#g; s#/run/orrery-checks-failed#$W/checks-failed#g; s#/run/orrery-restart-choice#$W/choice#g; s#\[\[ -w /boot \]\]#true#" \
   system_files/usr/libexec/orrery/boot-health > "$W/bh"
 cat > "$W/bin/grub2-editenv" <<'E'
 #!/usr/bin/env bash
@@ -257,7 +257,33 @@ done
 signed_in boot_counter=2 boot_success=0; mv "$W/sessions/3" "$W/late"
 printf '#!/usr/bin/env bash\n[[ $1 == 10 ]] && mv %s/late %s/sessions/3\n[[ $1 == 30 ]] && echo failed > %s/health\nexit 0\n' "$W" "$W" "$W" > "$W/bin/sleep"
 bh deadline; want "They sign in during the last ten seconds: not restarted" 0 TOLD -; lacks RESTART
-rm -rf "$W/sessions" "$W/start-failed"; fresh
+
+# A check failed while someone is signed in. These never end by themselves, so the stand-in for sleep stops them.
+check_failed() { # check_failed boot-variables...
+  signed_in "$@"; rm -f "$W/checks-failed"; echo "sign-in failed" > "$W/failed"; rm -f "$log"
+  printf '#!/usr/bin/env bash\n[[ $1 == 30 ]] && kill $PPID\nexit 0\n' > "$W/bin/sleep"
+}
+printf '#!/usr/bin/env bash\ncase $1 in show) cat %s/health ;; stop) echo "STOPPED $2"; echo failed > %s/health ;; *) echo RESTART ;; esac\n' "$W" "$W" > "$W/bin/systemctl"
+kept="greenboot_next_deployment_id=sha256:E boot_counter=2 boot_success=0"
+check_failed boot_counter=2 boot_success=1
+bh signed-in; want "Someone is signed in: greenboot is held" 0 "" -
+bh checks-failed; want "A failed check, signed in: greenboot is stopped and the count is kept" 143 "STOPPED greenboot-healthcheck.service" "$kept"
+lacks RESTART; lacks WENT-BACK; noted ""; [[ $got == *TOLD* && -e $W/start-failed ]] || { echo "FAIL: not told, or not marked as failed"; failed=1; }
+bh update-allowed; want "No other update replaces the last good version meanwhile" 1 "last good one" -
+echo activating > "$W/health"; bh deadline; want "The time limit does nothing after that" 0 "" "$kept"; lacks TOLD; lacks RESTART
+check_failed boot_counter=2 boot_success=0; echo "sha256:E 1" > "$note"; bh checks-failed; noted "" # not two stuck starts in a row
+check_failed boot_counter=2 boot_success=0; touch "$W/click"
+bh checks-failed; want "Restart pressed after a failed check: the next start goes back" 143 KDE-RESTART "greenboot_next_deployment_id=sha256:E boot_counter=0 boot_success=0"; noted "sha256:E 2"
+[[ $(jq -r .reason "$log") == "sign-in failed" ]]; code=$?; got=$(cat "$log"); want "And the check that failed is recorded" 0 - -
+check_failed boot_counter=2 boot_success=0; touch "$W/click"; echo blscfg > "$W/boot/grub.cfg"
+bh checks-failed; want "Restart pressed where the menu can't count: Linux goes back" 143 WENT-BACK -
+check_failed boot_counter=0 boot_success=0; bh checks-failed; want "The last start: the next one goes back" 143 TOLD "greenboot_next_deployment_id=sha256:E boot_counter=0 boot_success=0"; lacks WENT-BACK; noted "sha256:E 2"
+check_failed boot_counter=0 boot_success=0; echo blscfg > "$W/boot/grub.cfg"; bh checks-failed; want "The last start, where the menu can't count: Linux goes back" 143 WENT-BACK -; lacks RESTART
+check_failed boot_counter=2; vars boot_success=0; bh checks-failed; want "No update to undo: not restarted, and nothing is claimed" 0 "nothing to offer" "boot_success=0"; lacks TOLD; lacks RESTART
+[[ ! -e $W/start-failed ]] || { echo "FAIL: marked as failed, which would stop updates"; failed=1; }
+check_failed boot_counter=2 boot_success=0; touch "$W/start-failed"; bh checks-failed; want "Already asked because it was late: not asked twice" 0 STOPPED "$kept"; lacks TOLD
+check_failed boot_counter=2; rm "$W"/sessions/*; bh signed-in; want "Nobody signed in: greenboot restarts, as before" 1 "" -
+rm -rf "$W/sessions" "$W/start-failed" "$W/checks-failed"; fresh
 
 vars boot_counter=0 boot_success=0; bh tidy; want "Gave up with no update behind it: the count is cleared" 0 "Staying" "boot_success=0"
 vars boot_counter=0 greenboot_next_deployment_id=sha256:E; bh tidy; want "Gave up on an update: the count is left for greenboot" 0 "" "boot_counter=0 greenboot_next_deployment_id=sha256:E"

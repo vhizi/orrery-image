@@ -14,7 +14,8 @@ mkdir -p "$2"
 out=$(realpath "$2")
 machine=${MACHINE:?set it to new or existing}
 # SCENARIO: which update to test after the good one: good (many starts), broken-service, stuck, signed-in (stuck while
-# someone is signed in), restart-button (the same, and they press Restart), crash, or later (a newer
+# someone is signed in), restart-button (the same, and they press Restart), failed-signed-in and failed-restart-button (a
+# check fails while someone is signed in, the same two ways), crash, or later (a newer
 # version, then a failure with no update behind it). Each has its own machine, so one failure can't confuse the next.
 scenario=${SCENARIO:-good}
 work=$(mktemp -d "${WORKDIR:-$PWD}/vmtest.XXXXXX")
@@ -151,6 +152,7 @@ shot 1-start
 check "The starting version is running" is "$(version)" start
 check "This start isn't treated as a first start" guest '! grep -Eq "ignition.firstboot|condition-first-boot" /proc/cmdline'
 check "The start-up checks passed" guest 'systemctl is-active greenboot-healthcheck.service'
+check "Fedora's own way of marking a start as good is off" guest 'test "$(readlink /etc/systemd/user/grub-boot-success.timer)" = /dev/null'
 menu_counts=no
 if guest 'grep -q "decrement boot_counter" /boot/grub2/grub.cfg'; then menu_counts=yes; fi
 say "NOTE: this machine's boot menu counts starts: $menu_counts"
@@ -367,47 +369,74 @@ say "NOTE: $(grep -c '^On screen' <<< "$said" || true) of those 4 were shown on 
 check "[stuck] Nothing is left behind" guest 'test ! -e /boot/orrery-stuck'
 
 ;;
-signed-in | restart-button)
-say "== 3. It gets stuck, but someone has signed in =="
-update stuck-signed-in
+signed-in | restart-button | failed-signed-in | failed-restart-button)
+if [[ $scenario == failed-* ]]; then
+  say "== 3. A check fails, but someone has signed in =="
+  bad=broken-signed-in unit=orrery-checks-failed.service reason="orrery-test-broken.service isn't running."
+else
+  say "== 3. It gets stuck, but someone has signed in =="
+  bad=stuck-signed-in unit=orrery-boot-deadline.service reason="It didn't get as far as the start-up checks."
+fi
+update "$bad"
 # This start never finishes, so wait for the sign-in screen rather than for the start.
 for _ in $(seq 60); do
-  [[ $(version) == stuck-signed-in ]] && guest 'grep -qs "^CLASS=greeter" /run/systemd/sessions/*' && break
+  [[ $(version) == "$bad" ]] && guest 'grep -qs "^CLASS=greeter" /run/systemd/sessions/*' && break
   sleep 2
 done
 sleep 10
 check "They can sign in" sign_in
 stuck_id=$(boot_id) desktop=$(guest pgrep -u tester -x plasmashell)
-deadline_log() { guest "journalctl -b -u orrery-boot-deadline.service -o cat --no-pager -q"; }
+asker_log() { guest "journalctl -b -u $unit -o cat --no-pager -q"; }
 for _ in $(seq 60); do
-  if grep -q "Someone is signed in" <<< "$(deadline_log)"; then break; fi
+  if grep -qi "someone is signed in" <<< "$(asker_log)"; then break; fi
   sleep 5
 done
-check "The time limit passed while they were signed in" grep -q "Someone is signed in, so not restarting" <<< "$(deadline_log)"
+check "It noticed while they were signed in, and didn't restart" grep -qi "someone is signed in, so not restarting" <<< "$(asker_log)"
 sleep 15
 shot told
 check "They're asked, with the button" guest 'pgrep -u tester -af "notify-send.*--action=restart=Restart.*This update didn.t start properly"'
-check "This start counts as failed" guest 'grep -q " 1$" /boot/orrery-stuck'
+check "This start counts as failed" guest 'test -e /run/orrery-start-failed'
+if [[ $scenario == failed-* ]]; then
+  check "greenboot has stopped, without passing" is "$(guest 'systemctl show -P ActiveState greenboot-healthcheck.service')" failed
+  check "A failed check isn't noted as a stuck start" guest 'test ! -e /boot/orrery-stuck'
+else
+  check "It's noted as a stuck start" guest 'grep -q " 1$" /boot/orrery-stuck'
+fi
 check "The count is kept" is "$(guest 'grub2-editenv /boot/grub2/grubenv list' | sed -n 's/^boot_counter=//p')" 2
 check "No other update replaces the last good version meanwhile" guest '! /usr/libexec/orrery/boot-health update-allowed'
-if [[ $scenario == signed-in ]]; then
+if [[ $scenario == *signed-in ]]; then
   sleep 120
   shot two-minutes-later
   check "Two minutes later, it still hasn't restarted" is "$(boot_id)" "$stuck_id"
   check "And their desktop never went away" is "$(guest pgrep -u tester -x plasmashell)" "$desktop"
-  say "They restart it themselves, without the button. It gets stuck again, with nobody signed in"
+  # Fedora would mark it as good by now, and then the boot menu wouldn't count it.
+  check "Nothing has marked this start as good" guest '! grub2-editenv /boot/grub2/grubenv list | grep -qx boot_success=1'
+  say "They restart it themselves, without the button. It goes wrong again, with nobody signed in"
   guest systemctl reboot || true
 else
   # Nobody tells the test where the button is, so click across the corner where KDE shows notifications, from the bottom.
   pressed=no
   while read -r x y; do
     python3 "$(dirname "$0")/boot-health/click.py" "$work/qmp" "$x" "$y"
-    if deadline_log 2>/dev/null | grep -q "Restart chosen"; then pressed=yes; break; fi
+    if asker_log 2>/dev/null | grep -q "Restart chosen"; then pressed=yes; break; fi
   done < <(for y in $(seq 745 -12 600); do for x in $(seq 1250 -45 940); do echo "$x $y"; done; done)
   shot pressed
   check "Pressing Restart works (at $x,$y)" is "$pressed" yes
 fi
-undone stuck-signed-in "It didn't get as far as the start-up checks."
+undone "$bad" "$reason"
+if [[ $scenario == failed-* ]]; then
+  left=$(guest "journalctl -u orrery-boot-settle.service --since @$since_time -o cat --no-pager" | sed -n 's/^Starts left after this one: //p' | xargs)
+  by_itself=$(guest "journalctl -u greenboot-healthcheck.service --since @$since_time -o cat --no-pager -q" | grep -c 'restarting the system' || true)
+  if [[ $scenario == failed-signed-in ]]; then
+    check "It had all three starts, and each used up one try" is "$left" "2 1 0"
+    check "greenboot only restarted the two with nobody signed in" is "$by_itself" 2
+  else
+    check "It went back on the very next start" is "$left" 2
+    check "And greenboot never restarted it" is "$by_itself" 0
+  fi
+  check "Nothing is left behind" guest 'test ! -e /boot/orrery-stuck'
+  exit "$failed"
+fi
 said=$(guest "journalctl -u orrery-boot-deadline.service --since @$since_time -o cat --no-pager -q")
 starts_used=$(guest "journalctl -u orrery-boot-deadline.service --since @$since_time -o json --output-fields=_BOOT_ID --no-pager -q" | jq -r ._BOOT_ID | sort -u | wc -l)
 if [[ $scenario == signed-in ]]; then
