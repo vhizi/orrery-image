@@ -116,3 +116,13 @@ rsvg-convert). One Xcursor theme per Orrery theme, `Orrery<Name>`, installed to 
 - Test in a VM: the hotspot of every cursor lands where it points (the dot and reticle pointers click at their centre,
   the drop at its tip), the busy ring turns, sizes follow KDE's cursor size setting, and resize cursors appear on
   window edges and corners.
+
+## Unlock motifs (`motifs/`)
+Added 23 December 2026 by the project lead (build order item 3). All nine motif IDs in all 14 themes: 126 SVG tiles,
+`motifs/<motif>/<theme>.svg`, made by `node source/motifs.js` (the design canvas's own template). Preview:
+`preview/motifs/all-motifs.png`.
+- Strike, Edge, Wake, Lattice, Sigil and Night owl are the canvas's designs. **Comet** (a long-awaited game's release
+  day), **Orbit** (the game you keep returning to) and **Eclipse** (pulling an Eclipse card) are new, from the same
+  template, so each theme draws them in its own line, glow, cursor and texture.
+- These tiles are the design: the cursor trail, card art, Helm trim and boot flash each draw the motif in QML from the
+  same shapes when that feature is built. Nothing ships them as pictures in the image yet.
