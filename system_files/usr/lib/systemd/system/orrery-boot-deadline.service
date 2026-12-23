@@ -1,6 +1,9 @@
 [Unit]
 Description=Restart if a new update gets stuck while starting
 DefaultDependencies=no
+# With someone signed in it stays running until they restart.
+Conflicts=shutdown.target
+Before=shutdown.target
 
 [Service]
 # Not oneshot: it may wait a long time for a password, and the start-up mustn't look unfinished because of it.

@@ -2,6 +2,7 @@
 # to its own virtual machine, and NEVER published.
 ARG BASE
 ARG START
+ARG STUCK
 FROM scratch AS ctx
 COPY build_files /
 COPY system_files /system_files
@@ -29,6 +30,13 @@ RUN printf '[Unit]\nBefore=greenboot-healthcheck.service orrery-boot-settle.serv
     sed -i 's/^OnActiveSec=.*/OnActiveSec=90s/' /usr/lib/systemd/system/orrery-boot-deadline.timer && \
     grep -qx 'OnActiveSec=90s' /usr/lib/systemd/system/orrery-boot-deadline.timer && \
     echo stuck > /usr/share/orrery-test
+
+# The same, with long enough before the time limit to sign in first. The network is fine and so is the desktop: only the
+# checks never get their turn.
+FROM ${STUCK} AS stuck-signed-in
+RUN sed -i 's/^OnActiveSec=.*/OnActiveSec=180s/' /usr/lib/systemd/system/orrery-boot-deadline.timer && \
+    grep -qx 'OnActiveSec=180s' /usr/lib/systemd/system/orrery-boot-deadline.timer && \
+    echo stuck-signed-in > /usr/share/orrery-test
 
 # Linux itself crashes, because the first program it runs fails.
 FROM ${START} AS crash

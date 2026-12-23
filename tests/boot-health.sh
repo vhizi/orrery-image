@@ -13,7 +13,8 @@ base=$(realpath "$1")
 mkdir -p "$2"
 out=$(realpath "$2")
 machine=${MACHINE:?set it to new or existing}
-# SCENARIO: which update to test after the good one: good (many starts), broken-service, stuck, crash, or later (a newer
+# SCENARIO: which update to test after the good one: good (many starts), broken-service, stuck, signed-in (stuck while
+# someone is signed in), restart-button (the same, and they press Restart), crash, or later (a newer
 # version, then a failure with no update behind it). Each has its own machine, so one failure can't confuse the next.
 scenario=${SCENARIO:-good}
 work=$(mktemp -d "${WORKDIR:-$PWD}/vmtest.XXXXXX")
@@ -100,7 +101,8 @@ qemu-system-x86_64 -machine q35,accel=kvm -cpu host -smp 4 -m 8G \
   -device virtio-rng-pci -vga virtio -display none \
   -smbios "type=11,value=io.systemd.credential.binary:ssh.authorized_keys.root=$(base64 -w0 < "$work/key.pub")" \
   -smbios "type=11,value=io.systemd.credential.binary:systemd.unit-dropin.multi-user.target=$sshd_on" \
-  -serial "file:$out/serial.log" -monitor "unix:$work/monitor,server,nowait" &
+  -serial "file:$out/serial.log" -monitor "unix:$work/monitor,server,nowait" \
+  -device qemu-xhci -device usb-tablet -qmp "unix:$work/qmp,server,nowait" &
 vm=$!
 
 # slow on|off   Squeeze the machine's four processors onto one of the runner's, to act like a slow start.
@@ -363,6 +365,59 @@ check "[stuck] It said it was trying once more, before the restart and after it"
 check "[stuck] Then that it was going back, before the restart and after it" is "$(grep -c 'Going back to the last good version' <<< "$said")" 2
 say "NOTE: $(grep -c '^On screen' <<< "$said" || true) of those 4 were shown on the start-up screen"
 check "[stuck] Nothing is left behind" guest 'test ! -e /boot/orrery-stuck'
+
+;;
+signed-in | restart-button)
+say "== 3. It gets stuck, but someone has signed in =="
+update stuck-signed-in
+# This start never finishes, so wait for the sign-in screen rather than for the start.
+for _ in $(seq 60); do
+  [[ $(version) == stuck-signed-in ]] && guest 'grep -qs "^CLASS=greeter" /run/systemd/sessions/*' && break
+  sleep 2
+done
+sleep 10
+check "They can sign in" sign_in
+stuck_id=$(boot_id) desktop=$(guest pgrep -u tester -x plasmashell)
+deadline_log() { guest "journalctl -b -u orrery-boot-deadline.service -o cat --no-pager -q"; }
+for _ in $(seq 60); do
+  if grep -q "Someone is signed in" <<< "$(deadline_log)"; then break; fi
+  sleep 5
+done
+check "The time limit passed while they were signed in" grep -q "Someone is signed in, so not restarting" <<< "$(deadline_log)"
+sleep 15
+shot told
+check "They're asked, with the button" guest 'pgrep -u tester -af "notify-send.*--action=restart=Restart.*This update didn.t start properly"'
+check "This start counts as failed" guest 'grep -q " 1$" /boot/orrery-stuck'
+check "The count is kept" is "$(guest 'grub2-editenv /boot/grub2/grubenv list' | sed -n 's/^boot_counter=//p')" 2
+check "No other update replaces the last good version meanwhile" guest '! /usr/libexec/orrery/boot-health update-allowed'
+if [[ $scenario == signed-in ]]; then
+  sleep 120
+  shot two-minutes-later
+  check "Two minutes later, it still hasn't restarted" is "$(boot_id)" "$stuck_id"
+  check "And their desktop never went away" is "$(guest pgrep -u tester -x plasmashell)" "$desktop"
+  say "They restart it themselves, without the button. It gets stuck again, with nobody signed in"
+  guest systemctl reboot || true
+else
+  # Nobody tells the test where the button is, so click across the corner where KDE shows notifications, from the bottom.
+  pressed=no
+  while read -r x y; do
+    python3 "$(dirname "$0")/boot-health/click.py" "$work/qmp" "$x" "$y"
+    if deadline_log 2>/dev/null | grep -q "Restart chosen"; then pressed=yes; break; fi
+  done < <(for y in $(seq 745 -12 600); do for x in $(seq 1250 -45 940); do echo "$x $y"; done; done)
+  shot pressed
+  check "Pressing Restart works (at $x,$y)" is "$pressed" yes
+fi
+undone stuck-signed-in "It didn't get as far as the start-up checks."
+said=$(guest "journalctl -u orrery-boot-deadline.service --since @$since_time -o cat --no-pager -q")
+starts_used=$(guest "journalctl -u orrery-boot-deadline.service --since @$since_time -o json --output-fields=_BOOT_ID --no-pager -q" | jq -r ._BOOT_ID | sort -u | wc -l)
+if [[ $scenario == signed-in ]]; then
+  check "It went back after two stuck starts" is "$starts_used" 2
+  check "And only the one with nobody signed in was restarted" is "$(grep -c "Restarting\.$" <<< "$said")" 1
+else
+  check "It went back on the very next start" is "$starts_used" 1
+  check "And the time limit itself never restarted it" is "$(grep -c "Restarting\.$" <<< "$said")" 0
+fi
+check "Nothing is left behind" guest 'test ! -e /boot/orrery-stuck'
 
 ;;
 crash)

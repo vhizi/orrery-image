@@ -3,7 +3,9 @@
 set -ouex pipefail
 
 rpm -q greenboot || dnf5 -y install --setopt=install_weak_deps=False greenboot
-# Its default checks need the internet, and being offline must never undo an update.
+# Shows the "Restart" button after a failed start.
+command -v notify-send || dnf5 -y install --setopt=install_weak_deps=False libnotify
+# greenboot's default checks need the internet, and being offline must never undo an update.
 if rpm -q greenboot-default-health-checks; then exit 1; fi
 [[ $(find /usr/lib/greenboot /etc/greenboot -name '*dns*' -o -name '*watchdog*' -o -name '*update_platforms*') == "" ]]
 grep -q boot_counter /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg

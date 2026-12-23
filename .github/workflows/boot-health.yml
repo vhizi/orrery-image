@@ -39,6 +39,10 @@ jobs:
           - {id: "new-good", name: "New install: good update, 5 starts", machine: new, scenario: good, versions: "good", greenboot: "on"}
           - {id: "new-broken-service", name: "New install: a service fails", machine: new, scenario: broken-service, versions: "good broken-service", greenboot: "on"}
           - {id: "new-stuck", name: "New install: gets stuck", machine: new, scenario: stuck, versions: "good stuck", greenboot: "on"}
+          - {id: "new-signed-in", name: "New install: stuck, but someone signed in", machine: new, scenario: signed-in, versions: "good stuck stuck-signed-in", greenboot: "on"}
+          - {id: "new-restart-button", name: "New install: stuck, signed in, Restart pressed", machine: new, scenario: restart-button, versions: "good stuck stuck-signed-in", greenboot: "on"}
+          - {id: "btrfs-signed-in", name: "/boot inside btrfs: stuck, but someone signed in", machine: new, layout: btrfs-boot, scenario: signed-in, versions: "good stuck stuck-signed-in", greenboot: "on"}
+          - {id: "btrfs-restart-button", name: "/boot inside btrfs: stuck, signed in, Restart pressed", machine: new, layout: btrfs-boot, scenario: restart-button, versions: "good stuck stuck-signed-in", greenboot: "on"}
           - {id: "new-crash", name: "New install: Linux crashes", machine: new, scenario: crash, versions: "good crash", greenboot: "on"}
           - {id: "new-later", name: "New install: newer version, then a failed check", machine: new, scenario: later, versions: "good fixed", greenboot: "on"}
           - {id: "existing-good", name: "Switched from Kinoite: good update, 5 starts", machine: existing, scenario: good, versions: "good", greenboot: "on"}
@@ -79,7 +83,7 @@ jobs:
           versions=(start ${{ matrix.versions }})
           for version in "${versions[@]}"; do
             sudo podman build -q --pull=never -f tests/boot-health/Containerfile --target "$version" \
-              --build-arg BASE=localhost:5000/orrery:base --build-arg START=localhost:5000/orrery:start \
+              --build-arg BASE=localhost:5000/orrery:base --build-arg START=localhost:5000/orrery:start --build-arg STUCK=localhost:5000/orrery:stuck \
               -t "localhost:5000/orrery:$version" .
             sudo podman push -q --tls-verify=false "localhost:5000/orrery:$version"
           done

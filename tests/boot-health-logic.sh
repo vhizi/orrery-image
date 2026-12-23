@@ -5,7 +5,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 mkdir -p "$W/bin" "$W/boot" "$W/store"
-sed -e "s#/boot/grub2#$W/boot#g; s#/var/lib/orrery/boot-health#$W/store#; s#/run/orrery-failed-check#$W/failed#; s#/run/orrery-start-counted#$W/counted#g; s#/run/systemd/ask-password#$W/ask#g; s#/boot/orrery-stuck#$W/orrery-stuck#g; s#\[\[ -w /boot \]\]#true#" \
+sed -e "s#/boot/grub2#$W/boot#g; s#/var/lib/orrery/boot-health#$W/store#; s#/run/orrery-failed-check#$W/failed#; s#/run/orrery-start-counted#$W/counted#g; s#/run/systemd/ask-password#$W/ask#g; s#/boot/orrery-stuck#$W/orrery-stuck#g; s#/run/systemd/sessions#$W/sessions#g; s#/run/orrery-start-failed#$W/start-failed#g; s#/run/orrery-restart-choice#$W/choice#g; s#\[\[ -w /boot \]\]#true#" \
   system_files/usr/libexec/orrery/boot-health > "$W/bh"
 cat > "$W/bin/grub2-editenv" <<'E'
 #!/usr/bin/env bash
@@ -24,6 +24,13 @@ printf '#!/usr/bin/env bash\necho /dev/vda3\n' > "$W/bin/findmnt"
 printf '#!/usr/bin/env bash\ncat %s/types 2>/dev/null || printf "part\\ndisk\\n"\n' "$W" > "$W/bin/lsblk"
 printf '#!/usr/bin/env bash\n[[ ! -e %s/no-screen ]] && echo "SCREEN $*"\n' "$W" > "$W/bin/plymouth"
 printf '#!/usr/bin/env bash\nexit 0\n' | tee "$W/bin/sleep" "$W/bin/journalctl" > /dev/null
+cat > "$W/bin/setpriv" <<X
+#!/usr/bin/env bash
+case "\$*" in
+  *notify-send*) echo "TOLD \$*" >&2; [[ -e $W/click ]] && echo restart; [[ ! -e $W/no-desktop ]] || { rm $W/no-desktop; exit 1; } ;;
+  *logoutAndReboot*) echo KDE-RESTART; [[ ! -e $W/no-kde ]] ;;
+esac
+X
 chmod +x "$W"/bin/*
 
 env_file=$W/boot/grubenv log=$W/store/rejected.jsonl failed=0
@@ -32,7 +39,7 @@ image() { [[ $1 == null ]] && echo null || echo "{\"image\":{\"imageDigest\":\"s
 state() { echo "{\"spec\":{\"image\":{\"image\":\"x/y:z\"}},\"status\":{\"booted\":$(image "$1"),\"staged\":$(image "$2"),\"rollback\":$(image "$3"),\"rollbackQueued\":${4:-null}}}" > "$W/status"; }
 vars() { printf '%s\n' "$@" > "$env_file"; }
 fresh() { rm -f "$W/orrery-stuck"; }
-bh() { got=$(PATH=$W/bin:$PATH bash "$W/bh" "$@" 2>&1); code=$?; }
+bh() { got=$(PATH=$W/bin:$PATH timeout 10 bash "$W/bh" "$@" 2>&1); code=$?; }
 # want "what" exit-code text-in-output text-in-boot-variables   ("-" means don't look)
 want() {
   local ok=1
@@ -211,6 +218,46 @@ timer active; want "Update timer switched off for next time: fails" 1 "is off" -
 online=$(grep -nEw 'curl|wget|ping|skopeo|podman|dig|nslookup|getent|nm-online|network-online|nmcli|bootc|rpm-ostree' \
   system_files/usr/lib/greenboot/check/required.d/* | grep -vE ':[0-9]+:[[:space:]]*#')
 [[ -z $online ]]; code=$?; got=$online; want "No required check uses the internet" 0 "" -
+
+# Stuck, but someone is signed in: never restart. The stand-in for sleep lets the start finish after a long wait, which is
+# also what ends each of these.
+printf '#!/usr/bin/env bash\nif [[ $1 == show ]]; then cat %s/health; else echo "RESTART"; fi\n' "$W" > "$W/bin/systemctl"
+mkdir -p "$W/sessions"
+session() { rm -f "$W"/sessions/*; printf '%s\n' "UID=$(id -u)" "$@" > "$W/sessions/3"; }
+signed_in() { # signed_in boot-variables...
+  fresh; rm -rf "$W/ask"; rm -f "$W"/{counted,click,no-desktop,no-kde,start-failed}; echo activating > "$W/health"; state E null A; : > "$W/sleeps"
+  echo 'decrement boot_counter' > "$W/boot/grub.cfg"; vars greenboot_next_deployment_id=sha256:E "$@"
+  printf '#!/usr/bin/env bash\necho "$1" >> %s/sleeps\n[[ $1 == 30 ]] && echo %s > %s/health\nexit 0\n' "$W" "${ends:-failed}" "$W" > "$W/bin/sleep"
+  session CLASS=user TYPE=wayland STATE=active ACTIVE=1
+}
+signed_in boot_counter=2 boot_success=0
+bh deadline; want "Someone signed in: told, not restarted, and the count is kept" 0 "This update didn't start properly" "greenboot_next_deployment_id=sha256:E boot_counter=2 boot_success=0"
+lacks RESTART; lacks SCREEN; noted "sha256:E 1"; [[ -e $W/start-failed ]] || { echo "FAIL: not marked as failed"; failed=1; }
+bh update-allowed; want "Until it restarts, no other update replaces the last good version" 1 "last good one" -
+bh tidy; noted "sha256:E 1" # shutting down a stuck start doesn't forget it
+rm "$W/start-failed" "$W"/sessions/*; echo activating > "$W/health"; vars greenboot_next_deployment_id=sha256:E boot_counter=1 boot_success=0
+bh deadline; want "The next start gets stuck too, with nobody there: goes back" 0 RESTART "greenboot_next_deployment_id=sha256:E boot_counter=0 boot_success=0"
+signed_in boot_counter=1 boot_success=0; echo "sha256:E 1" > "$note"
+bh deadline; want "Signed in on the second stuck start: the next start goes back" 0 "not restarting" "greenboot_next_deployment_id=sha256:E boot_counter=0 boot_success=0"; lacks RESTART
+signed_in boot_counter=2 boot_success=0; touch "$W/click"
+bh deadline; want "Restart pressed: the next start goes back, and KDE restarts" 0 KDE-RESTART "greenboot_next_deployment_id=sha256:E boot_counter=0 boot_success=0"; noted "sha256:E 2"
+signed_in boot_counter=2 boot_success=0; touch "$W/click" "$W/no-kde"; bh deadline; want "KDE can't restart: systemd does" 0 RESTART -
+signed_in boot_counter=2 boot_success=0; touch "$W/no-desktop"; bh deadline; want "The desktop wasn't ready: tells them again" 0 TOLD -
+[[ $(grep -o TOLD <<< "$got" | wc -l) == 2 ]] || { echo "FAIL: told them $(grep -o TOLD <<< "$got" | wc -l) times, not 2"; failed=1; }
+signed_in boot_counter=2 boot_success=0; echo blscfg > "$W/boot/grub.cfg"; touch "$W/click"
+bh deadline; want "Restart pressed where the menu can't count: Linux goes back" 0 WENT-BACK "greenboot_next_deployment_id=sha256:E boot_counter=0 boot_success=0"
+ends=active signed_in boot_counter=2 boot_success=0
+bh deadline; want "It finishes after all: not a failed start" 0 "finished after all" -; noted ""; [[ ! -e $W/start-failed ]] || { echo "FAIL: still marked as failed"; failed=1; }
+ends=active signed_in boot_counter=2 boot_success=0; echo blscfg > "$W/boot/grub.cfg"; echo "sha256:E 1" > "$note"; state E null A true
+bh deadline; want "It finishes after all, with going back already set: that's undone" 0 WENT-BACK -
+for other in "CLASS=greeter TYPE=wayland STATE=active" "CLASS=user TYPE=tty STATE=active" "CLASS=user TYPE=wayland STATE=closing"; do
+  signed_in boot_counter=2 boot_success=0; session $other
+  bh deadline; want "Nobody signed in to a desktop ($other): restarts" 0 RESTART -; lacks TOLD
+done
+signed_in boot_counter=2 boot_success=0; mv "$W/sessions/3" "$W/late"
+printf '#!/usr/bin/env bash\n[[ $1 == 10 ]] && mv %s/late %s/sessions/3\n[[ $1 == 30 ]] && echo failed > %s/health\nexit 0\n' "$W" "$W" "$W" > "$W/bin/sleep"
+bh deadline; want "They sign in during the last ten seconds: not restarted" 0 TOLD -; lacks RESTART
+rm -rf "$W/sessions" "$W/start-failed"; fresh
 
 vars boot_counter=0 boot_success=0; bh tidy; want "Gave up with no update behind it: the count is cleared" 0 "Staying" "boot_success=0"
 vars boot_counter=0 greenboot_next_deployment_id=sha256:E; bh tidy; want "Gave up on an update: the count is left for greenboot" 0 "" "boot_counter=0 greenboot_next_deployment_id=sha256:E"
