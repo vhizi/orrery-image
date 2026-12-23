@@ -129,7 +129,8 @@ no_failed_units() {
 }
 
 if [[ $mode == compression ]]; then
-  mounts() { guest 'findmnt -t btrfs -no TARGET,OPTIONS'; }
+  # -l, because findmnt otherwise draws /var/home as a branch of /var.
+  mounts() { guest 'findmnt -l -t btrfs -no TARGET,OPTIONS'; }
   # Every mount of the disk says so, and there's at least /var and the home folders to look at.
   mounts_say_so() {
     local list
@@ -154,6 +155,14 @@ if [[ $mode == compression ]]; then
   }
   again() { local id; id=$(guest cat /proc/sys/kernel/random/boot_id); guest systemctl reboot || true; wait_settled "$1" "$id"; }
   note() { echo "$*" | tee -a "$out/results.txt"; }
+  rootflags() { guest cat /proc/cmdline | tr ' ' '\n' | sed -n 's/^rootflags=//p'; }
+  # set_rootflags new name   Changes the start-up option and restarts, so nothing of the old one is left for the next step.
+  set_rootflags() {
+    local old; old=$(rootflags)
+    if [[ $old == "$1" ]]; then return; fi
+    guest "rpm-ostree kargs --delete=rootflags=$old --append=rootflags=$1" >> "$out/compression.txt" 2>&1
+    again "$2"
+  }
   # try_both image   The two proposed ways, each by itself, only in this throwaway machine.
   try_both() {
     note "== [$1] Trying a remount early in the start =="
@@ -179,16 +188,14 @@ X
     guest 'rm /etc/systemd/system/orrery-try-compress.service /etc/systemd/system/sysinit.target.wants/orrery-try-compress.service'
 
     note "== [$1] Trying it in the start-up options instead =="
-    flags=$(guest cat /proc/cmdline | tr ' ' '\n' | sed -n 's/^rootflags=//p')
-    guest "rpm-ostree kargs --replace=rootflags=$flags=$flags,compress=zstd:1" >> "$out/compression.txt" 2>&1 \
-      || guest "rpm-ostree kargs --delete=rootflags=$flags --append=rootflags=$flags,compress=zstd:1" >> "$out/compression.txt" 2>&1
-    again "$1-options"
+    flags=$(rootflags)
+    set_rootflags "$flags,compress=zstd:1" "$1-options"
     look "$1, start-up options"
     check "[$1, trial] The start-up options compress everything" [ "$good" = yes ]
     check "[$1, trial] With one rootflags, holding both settings" \
       [ "$(guest cat /proc/cmdline | tr ' ' '\n' | grep '^rootflags=')" = "rootflags=$flags,compress=zstd:1" ]
-    guest "rpm-ostree kargs --replace=rootflags=$flags,compress=zstd:1=$flags" >> "$out/compression.txt" 2>&1 \
-      || guest "rpm-ostree kargs --delete=rootflags=$flags,compress=zstd:1 --append=rootflags=$flags" >> "$out/compression.txt" 2>&1
+    set_rootflags "$flags" "$1-options-off"
+    check "[$1] The trial's option is gone again" [ "$(rootflags)" = "$flags" ]
   }
   for now_on in main bespoke; do
     if [[ $now_on == bespoke ]]; then
@@ -197,11 +204,17 @@ X
       # KDE's first run may still be in this version. It would hold up nothing here, but nothing needs it either.
       check "bespoke is running" [ "$(guest bootc status --json | jq -r .status.booted.image.image.image)" = "$image:bespoke-known-good" ]
     fi
+    # Every machine installed so far has no compression in its start-up options. Start from exactly that.
+    set_rootflags "$(rootflags | sed 's/,compress[^,]*//g')" "$now_on-existing"
     note "== $now_on, as it's published =="
     look "$now_on, as published"
     check "[$now_on] findmnt shows compress=zstd:1 on every btrfs mount, and new files are really compressed" [ "$good" = yes ]
     failed_before=$(guest 'systemctl --failed --no-legend --plain' | cut -d' ' -f1 | xargs)
-    if [[ $good == no ]]; then try_both "$now_on"; fi
+    if [[ $good == no ]]; then
+      # Without this, a trial could pass because something else had already turned it on.
+      check "[$now_on] Compression is really off before the trials" guest '! findmnt -l -t btrfs -no OPTIONS | grep -q compress'
+      try_both "$now_on"
+    fi
   done
   exit "$failed"
 fi
@@ -241,7 +254,7 @@ check "The rules still have the base's catch-all, so this is the policy as it is
   guest "jq -e '.default[0].type == \"reject\" and .transports.docker[\"\"][0].type == \"insecureAcceptAnything\"
     and .transports.docker[\"$image\"][0].type == \"sigstoreSigned\"' /etc/containers/policy.json"
 check "bootc can look for updates" guest 'bootc upgrade --check'
-check "rpm-ostree can look for updates" guest 'rpm-ostree upgrade --check'
+check "rpm-ostree can look for updates" guest 'rpm-ostree upgrade --check || [ $? = 77 ]' # 77 means there's nothing newer
 # Somebody else's key: everything that fetches must now refuse, because of the signature.
 wrong=$(openssl ecparam -name prime256v1 -genkey -noout | openssl ec -pubout 2>/dev/null | base64 -w0)
 guest "cp -a /etc/pki/containers/orrery.pub /root/orrery.pub && echo $wrong | base64 -d > /etc/pki/containers/orrery.pub"
