@@ -211,8 +211,16 @@ check "The start-up health check ran without errors" ran_ok greenboot-healthchec
 check "The automatic update timer is running ($timer)" guest "systemctl is-active $timer && systemctl is-enabled $timer"
 guest 'systemctl list-timers --all --no-pager; journalctl --no-pager -u bazzite-hardware-setup -u greenboot-healthcheck' \
   > "$out/3-orrery-services.txt" 2>&1 || true
-say "Failed services: $(guest 'systemctl --failed --plain --no-legend' | awk '{print $1}' | xargs)"
+failed_units=$(guest 'systemctl --failed --plain --no-legend' | awk '{print $1}' | xargs)
+say "Failed services: $failed_units"
 if [[ $tag == bespoke* ]]; then
+  check "Nothing failed to start" is "$failed_units" ""
+  check "The service that can't work on a composefs / is off" is "$(guest systemctl is-enabled systemd-remount-fs.service)" masked
+  check "KDE's own first run and Welcome Center are gone" guest '! rpm -q plasma-setup && ! rpm -q plasma-welcome && ! rpm -q plasma-welcome-fedora'
+  # As if KDE's first run had been interrupted before the switch.
+  guest 'for d in plasmalogin sddm; do mkdir -p /etc/$d.conf.d; printf "[Autologin]\nUser=plasma-setup\n" > /etc/$d.conf.d/99-plasma-setup.conf; done
+    systemd-tmpfiles --remove --boot orrery-first-run.conf' || true
+  check "A sign-in setting it left behind is cleared" guest '! ls /etc/plasmalogin.conf.d/99-plasma-setup.conf /etc/sddm.conf.d/99-plasma-setup.conf 2>/dev/null'
   check "KDE is told the system is called Orrery" guest '. /etc/os-release && [ "$NAME" = Orrery ]'
   check "mcelog is off" guest '! systemctl is-active -q mcelog.service && ! systemctl is-enabled -q mcelog.service'
   check "rasdaemon is recording hardware errors" \
@@ -232,6 +240,10 @@ tail -1 "$results"
 
 say "== 4. Are updates checked against Orrery's key? =="
 guest cat /etc/containers/policy.json > "$out/4-orrery-policy.json" || true
+# bootc's "signed" setting only looks at the default rule, so it wouldn't notice Orrery's own rule going missing.
+check "The rule that Orrery must be signed with Orrery's key is there" jq -e '.transports.docker["ghcr.io/vhizi/orrery"]
+  == [{type: "sigstoreSigned", keyPath: "/etc/pki/containers/orrery.pub", signedIdentity: {type: "matchRepository"}}]' "$out/4-orrery-policy.json"
+check "And the key is Orrery's" is "$(guest cat /etc/pki/containers/orrery.pub)" "$(cat "$(dirname "$0")/../cosign.pub")"
 check "Checking for updates works with Orrery's key" \
   guest 'bootc upgrade --check' > "$out/4-right-key.log" 2>&1
 tail -3 "$out/4-right-key.log"
