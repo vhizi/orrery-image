@@ -75,3 +75,29 @@ Orrery theme can switch KDE with it, and so a theme's splash beats any system-wi
 - The splash follows the theme because it comes after sign-in. The start-up screen and sign-in stay Calm companion.
 - New users get `org.orrery.calm.desktop` as the default look-and-feel.
 - Checked: every splash loads and renders in Qt 6.12 (offscreen) at 1920x1080; not yet in a real Plasma session.
+
+## Lock screens, marks and Konsole colours
+Added 23 December 2026 by the project lead (build order item 1). Remake with `python3 source/lockscreen.py --fonts <dir>`
+(the dir holds IBMPlexMono-Light.ttf and JetBrainsMono.ttf, which come from Fedora) and `python3 source/kde.py`.
+
+| Where | What |
+|---|---|
+| `logo/themes/orrery-mark-<id>.svg` | The mark in each theme's colours: start button, Helm, About page, lock screen. The app icon stays Calm everywhere outside Orrery |
+| `preview/lockscreen/<id>.png`, `calm-idle.png`, `all-themes.jpg` | **The lock screen design**, one per theme, 1920x1080. This is the source of truth for the QML |
+| `kde/lockscreen-theme/<id>.json` | The values the lock screen reads for each theme: colours, fonts, weight, case, letter spacing, corner radius, glow, how much to dim the wallpaper |
+| `kde/konsole/Orrery<Name>.colorscheme` | A Konsole colour scheme per theme. `install-kde.sh` installs them |
+
+**The lock screen design** (all themes, only the values change):
+- The theme's wallpaper, dimmed by the theme's `dim_wallpaper` towards its background colour. Before a key is pressed:
+  the clock (display font and weight, 168 px at 1080p) and the date, centred at 36% height; "Press any key to unlock" near
+  the bottom; the theme's mark, 44 px, top left. Nothing about games or Juno: the lock screen shows the sky's shape only.
+- After a key: the wallpaper softens (blur about 6 px), the clock moves up to 27% and shrinks to 132 px; below it, the
+  user's initial in a circle, their name, and the password box (420 x 56 px, the theme's corner radius, a pill when the
+  theme's buttons are pills; accent outline; a glow for themes with glow) with the unlock button inside on the right.
+  One message line under the box: "Caps Lock is on" or "That password didn't work. Try again." in the alert colour.
+  Sleep, Switch user and the keyboard layout along the bottom in dim text. Text is upper case where the theme says so.
+- **Build it as one lock screen QML shared by all 14 look-and-feel packages** (in each package's `contents/lockscreen/`,
+  or one copy they point to), reading its theme's JSON. Start from Breeze's own lock screen for the parts that talk to
+  the screen locker (authentication, fingerprint and smart card prompts, virtual keyboard, session switching), and
+  restyle only the visible parts. Test in a VM: lock, wrong password, right password, Caps Lock, switch user, and that
+  locking during a game never shows the game's name.

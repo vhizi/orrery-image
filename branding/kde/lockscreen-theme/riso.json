@@ -1,0 +1,21 @@
+{
+  "id": "riso",
+  "name": "Riso print",
+  "light": true,
+  "background": "#F4EFE4",
+  "text": "#1D1A2F",
+  "dim_text": "#5C5870",
+  "surface": "#FFFFFF",
+  "line": "#1D1A2F",
+  "accent": "#0078BF",
+  "alert": "#FF48B0",
+  "display_font": "Archivo Black",
+  "display_weight": 400,
+  "body_font": "Space Mono",
+  "upper_case": false,
+  "letter_spacing_em": 0.06,
+  "radius": 2,
+  "glow": 0.0,
+  "dim_wallpaper": 0.35,
+  "wallpaper": "orrery-riso-print"
+}

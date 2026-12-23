@@ -1,0 +1,21 @@
+{
+  "id": "night",
+  "name": "Technicolour night",
+  "light": false,
+  "background": "#0E0A2E",
+  "text": "#FFFFFF",
+  "dim_text": "#B8B0E0",
+  "surface": "#1A1450",
+  "line": "rgba(255,255,255,0.16)",
+  "accent": "#00E5FF",
+  "alert": "#FF3DF5",
+  "display_font": "Unbounded",
+  "display_weight": 800,
+  "body_font": "Space Grotesk",
+  "upper_case": false,
+  "letter_spacing_em": 0.0,
+  "radius": 18,
+  "glow": 2.0,
+  "dim_wallpaper": 0.5,
+  "wallpaper": "orrery-technicolour-night"
+}
