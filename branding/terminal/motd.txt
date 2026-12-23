@@ -1,0 +1,8 @@
+  Orrery {version}
+
+  Updates install by themselves, and the last good build is kept.
+  If an update ever won't start, choose the pinned entry in the boot menu.
+
+  Report a problem   https://github.com/vhizi/orrery-image/issues
+
+  Hide this message  orrery-motd off

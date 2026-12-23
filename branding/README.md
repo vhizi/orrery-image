@@ -1,0 +1,53 @@
+# Orrery branding, first set (22 Dec 2026)
+
+Designed by the project lead. The boards on the design canvas (Brand page: Logo system, Wallpapers,
+System screens) show every file here in context. This folder is the source of truth for the files;
+the boards are the source of truth for how they should look.
+
+Everything uses **Calm companion** colours, because these screens appear before a theme is loaded.
+Wallpapers are the exception: there is one for each of the 14 themes.
+
+| Name | Hex |
+|---|---|
+| Background | `#0B0D1A` |
+| Orbit 1 | `#A9BCFF` |
+| Orbit 2 | `#C9B6FF` |
+| Orbit 3 / accent | `#FFB38A` |
+| Text | `#ECEFF7` |
+| Dim text | `#9AA1B6` |
+
+## What's here, and where it goes
+
+These are suggestions for where each file lands. Check each against what Fedora 45, KDE Plasma and this
+Anaconda version actually read, and record what you used in `docs/base-image.md`.
+
+| Folder | What it is | Where it goes (check) |
+|---|---|---|
+| `logo/` | The mark, the wordmark (text already turned into outlines, so no font is needed), lockups, a one-colour version and a symbolic 16 px version that takes the panel's text colour. `png/` has the app icon at 16 to 512 px. | Icon theme (`hicolor`), KDE's start button and About page, the Welcome Center. |
+| `wallpapers/` | All 14 themes, each at 3840×2160, 3840×2400 (16:10), 2560×1440 and 1920×1080, JPEG quality 94. File names use the theme names from the design canvas. | A KDE wallpaper package, e.g. `/usr/share/wallpapers/Orrery/` with `metadata.json` and `contents/images/<W>x<H>.jpg`, one package per theme. Calm companion is the default for new users. Existing users keep their own. |
+| `sign-in/` | Calm companion, dimmed and softened so the clock and password box read clearly. | The sign-in screen's and lock screen's background. |
+| `plymouth/orrery/` | The start-up screen: a Plymouth **script** theme, plus its images (drawn at 2x; the script halves them on screens under 1800 px tall). Includes the disk password prompt. | `/usr/share/plymouth/themes/orrery/`, set as the default theme. It must end up in the initramfs, so check how the base builds the initramfs and rebuild it after setting the theme. |
+| `installer/` | Side panel background, side panel logo, top bar. | Anaconda's pixmaps. Match the file names and sizes this Anaconda version expects. Your installer work already removes Fedora's name. |
+| `boot-menu/` | A background only. | **Park it.** Don't touch the boot menu's files (our rule). Use it only if bootupd has a supported way to set a background. |
+| `terminal/motd.txt` | The terminal banner. `{version}` is filled in. | Main image: replaces Bazzite's banner. Bespoke: a small `orrery-motd` of our own, which `orrery-motd off` turns off for that user. |
+| `preview/` | Pictures of the start-up screen and password prompt, built from the real images using the script's own layout. | Compare against your VM screenshots. |
+| `source/` | The scripts that made all of this. | Keep in the repo, so any file can be remade. |
+
+## Fedora's leftover logos
+
+Fedora's own logo files come from the `fedora-logos` package. Fedora provides `generic-logos` for remixes like
+ours. Check whether swapping one for the other is the clean way to remove Fedora's logo, and then put Orrery's
+files where the generic ones go. Don't hand-edit files that a package owns.
+
+## Not tested
+
+- **The Plymouth script has never run.** There was no Plymouth here to run it. Its layout was checked by
+  rebuilding the screen from its own images and numbers (`preview/`). Test it in the VM: the start-up screenshots
+  should match `preview/splash-mock.png`. Also check that the planets move, that a long start doesn't stall it, and,
+  if cheap, that the disk password prompt works on an encrypted test disk.
+- Nothing here has been seen on the real gaming PC's monitors.
+
+## Licences
+
+The wordmark is Manrope ExtraLight (SIL Open Font License 1.1), turned into outlines. Everything else was drawn for
+Orrery and belongs to the project.
