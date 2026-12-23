@@ -307,6 +307,17 @@ if [[ $scenario == good && ${GREENBOOT:-on} == on ]]; then
   # An automatic mount on /boot would unmount it when idle, and stop everything that installs and counts updates.
   # greenboot's own shutdown service only starts once an update is waiting, so it isn't in this list.
   both_on='systemctl is-active -q orrery-update-trial.service && systemctl is-active -q greenboot-healthcheck.service'
+  # greenboot alone marks good starts now, and the boot menu must look the same as with Fedora's timer.
+  marked='grub2-editenv /boot/grub2/grubenv list | grep -qx boot_success=1'
+  check "[good] greenboot marked the start as good, with nobody signed in" \
+    guest "! grep -qs '^CLASS=user' /run/systemd/sessions/* && $marked"
+  guest 'cat /boot/grub2/grub.cfg; echo "### grubenv"; grub2-editenv /boot/grub2/grubenv list' > "$out/boot-menu.txt" 2>&1 || true
+  id=$(boot_id)
+  mkdir -p "$out/menu"
+  guest systemctl reboot || true
+  for n in $(seq -w 120); do monitor "screendump $out/menu/$n.png -f png"; sleep 0.3; done # looked at by a person
+  settle "$id" 600 || die "the good update didn't start again"
+  check "[good] And again on the next start" guest "$marked"
   id=$(boot_id)
   sleep 240
   check "[good] After a few idle minutes, /boot is still mounted normally" guest '! systemctl is-active -q boot.automount && test -s /boot/grub2/grub.cfg'
