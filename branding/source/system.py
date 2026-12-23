@@ -1,10 +1,12 @@
 # Orrery's system screens: boot splash (Plymouth), installer art, sign-in and lock background, boot menu background,
 # terminal banner, and the JPEG wallpapers that ship. Everything uses the Calm companion colours, the default theme.
+import os as _os
+BASE = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))  # the branding/ folder
+BUILD = _os.path.join(BASE, '.build')  # big PNG masters, not committed
 import math, os, shutil
 import numpy as np, cv2, cairosvg, cairocffi as cairo
 
-B = '/home/claude/brand/out'
-L = f'{B}/logo'
+L = _os.path.join(BASE, 'logo')
 BG, C1, C2, C3, INK, DIM = '#0B0D1A', '#A9BCFF', '#C9B6FF', '#FFB38A', '#ECEFF7', '#9AA1B6'
 
 def rgb01(h):
@@ -19,7 +21,7 @@ def svg_png(src, dst, w):
 # ---------- 1. Boot splash: a Plymouth "script" theme. Orbits are one still image; the sun and planets are sprites
 # that the script moves, so the orrery turns slowly while Orrery starts. Images are drawn at 2x; the script scales
 # them down on screens under 1800 px tall.
-P = f'{B}/plymouth/orrery'
+P = _os.path.join(BASE, 'plymouth', 'orrery')
 os.makedirs(P, exist_ok=True)
 S = 2  # image scale
 BOX = 240 * S  # the mark's size, as on the boot screen board
@@ -191,7 +193,7 @@ Plymouth.SetDisplayNormalFunction(back_to_normal);
 
 # ---------- 2. Installer art: the side panel and its logo, and the top bar. Claude Code matches the file names
 # and sizes to what this Anaconda version expects.
-I = f'{B}/installer'
+I = _os.path.join(BASE, 'installer')
 os.makedirs(I, exist_ok=True)
 H2, W2 = 2000, 460
 yy, xx = np.mgrid[0:H2, 0:W2].astype(np.float32)
@@ -214,14 +216,14 @@ cv2.imwrite(f'{I}/topbar-bg.png', np.clip(img * 255, 0, 255).astype(np.uint8))
 
 # ---------- 3. Wallpapers to ship (JPEG, much smaller than the PNG masters), plus sign-in and lock versions,
 # a little dimmer and softer so the sign-in box and clock read clearly over them.
-WP = f'{B}/wallpapers'
-SH = f'{B}/ship/wallpapers'
+WP = _os.path.join(BUILD, 'wallpapers')
+SH = _os.path.join(BASE, 'wallpapers')
 os.makedirs(SH, exist_ok=True)
 for f in sorted(os.listdir(WP)):
     if f.endswith('.png'):
         im = cv2.imread(f'{WP}/{f}')
         cv2.imwrite(f'{SH}/{f[:-4]}.jpg', im, [cv2.IMWRITE_JPEG_QUALITY, 94, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444])
-SG = f'{B}/ship/sign-in'
+SG = _os.path.join(BASE, 'sign-in')
 os.makedirs(SG, exist_ok=True)
 for size in ('3840x2160', '1920x1080'):
     im = cv2.imread(f'{WP}/orrery-calm-companion-{size}.png').astype(np.float32)
@@ -229,17 +231,17 @@ for size in ('3840x2160', '1920x1080'):
     cv2.imwrite(f'{SG}/orrery-sign-in-{size}.jpg', np.clip(im, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 94])
 
 # ---------- 4. Boot menu background (the menu only shows when held or after a failed start)
-G = f'{B}/boot-menu'
+G = _os.path.join(BASE, 'boot-menu')
 os.makedirs(G, exist_ok=True)
 im = cv2.imread(f'{WP}/orrery-calm-companion-1920x1080.png').astype(np.float32) * 0.45
 cv2.imwrite(f'{G}/background.png', np.clip(im, 0, 255).astype(np.uint8))
 
 # ---------- 5. Terminal banner
-os.makedirs(f'{B}/terminal', exist_ok=True)
-open(f'{B}/terminal/motd.txt', 'w').write('''  Orrery {version}
+os.makedirs(_os.path.join(BASE, 'terminal'), exist_ok=True)
+open(_os.path.join(BASE, 'terminal', 'motd.txt'), 'w').write('''  Orrery {version}
 
   Updates install by themselves, and the last good build is kept.
-  If an update ever won't start, choose the pinned entry in the boot menu.
+  If an update won't start, Orrery goes back to the last good one by itself.
 
   Report a problem   https://github.com/vhizi/orrery-image/issues
 

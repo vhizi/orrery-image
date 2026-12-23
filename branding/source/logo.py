@@ -1,12 +1,15 @@
 # Builds Orrery's master logo files: the mark, the wordmark (text turned into outlines), lockups and app icons.
 # The mark's shape is the one on the design canvas (gen/brand.py); only the third planet is moved exactly onto its orbit.
+import os as _os
+BASE = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))  # the branding/ folder
+BUILD = _os.path.join(BASE, '.build')  # big PNG masters, not committed
 import math, os, subprocess
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 
-OUT = '/home/claude/brand/out/logo'
+OUT = _os.path.join(BASE, 'logo')
 os.makedirs(OUT, exist_ok=True)
 
 # Calm companion, the default theme
@@ -46,7 +49,7 @@ def write(name, text):
     open(f'{OUT}/{name}', 'w').write(text)
 
 # --- wordmark as outlines: Manrope at weight 200, spaced 0.42em, as on the boot screen ---
-font = TTFont('/home/claude/brand/fonts/Manrope.ttf')
+font = TTFont(_os.path.join(BASE, 'source', 'fonts', 'Manrope.ttf'))
 font = instantiateVariableFont(font, {'wght': 200})
 gs, cmap, hmtx = font.getGlyphSet(), font.getBestCmap(), font['hmtx']
 upm = font['head'].unitsPerEm

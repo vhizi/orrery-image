@@ -1,7 +1,10 @@
 # Pictures of the boot splash, built from the real Plymouth images with the script's own layout.
+import os as _os
+BASE = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))  # the branding/ folder
+BUILD = _os.path.join(BASE, '.build')  # big PNG masters, not committed
 import math, sys, numpy as np
 from PIL import Image, ImageDraw, ImageFont
-P = '/home/claude/brand/out/plymouth/orrery/'
+P = _os.path.join(BASE, 'plymouth', 'orrery') + '/'
 FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'  # Plymouth draws its text with the system's default sans
 
 def frame(W, H, t, password=None, frac=0.62, msg=None):
@@ -39,7 +42,7 @@ def frame(W, H, t, password=None, frac=0.62, msg=None):
     return im.convert('RGB')
 
 if __name__ == '__main__':
-    o = '/home/claude/brand/out/'
+    o = _os.path.join(BASE, 'preview') + '/'; _os.makedirs(o, exist_ok=True)
     frame(1920, 1080, 300).save(o + 'splash-mock.png')
     frame(1920, 1080, 420, password=7).save(o + 'splash-mock-password.png')
     print('ok')

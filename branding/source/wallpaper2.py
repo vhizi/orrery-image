@@ -1,11 +1,14 @@
 # Orrery wallpapers for all 14 themes. Each keeps the orrery on the right, so the desktop side stays quiet, and
 # draws it in that theme's own manner: glow or none, ink on paper, misregistered inks, scanlines, grids, particles.
 # Colours come from the design canvas's theme table (gen/found.py).
+import os as _os
+BASE = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))  # the branding/ folder
+BUILD = _os.path.join(BASE, '.build')  # big PNG masters, not committed
 import math, os, sys
 import numpy as np, cv2, cairocffi as cairo
 
 W, H = 3840, 2160
-OUT = '/home/claude/brand/out/wallpapers'
+OUT = _os.path.join(BUILD, 'wallpapers')
 os.makedirs(OUT, exist_ok=True)
 
 def rgb(h):
@@ -246,6 +249,10 @@ def render(key):
     s16 = cv2.resize(out, (round(2400 * 16 / 9), 2400), interpolation=cv2.INTER_CUBIC)
     x0 = (s16.shape[1] - 3840) // 2 + 160
     cv2.imwrite(f'{OUT}/orrery-{key}-3840x2400.png', s16[:, x0:x0 + 3840])
+    SHIP = _os.path.join(BASE, 'wallpapers'); os.makedirs(SHIP, exist_ok=True)
+    for f in os.listdir(OUT):
+        if f.startswith(f'orrery-{key}-') and f.endswith('.png'):
+            cv2.imwrite(f'{SHIP}/{f[:-4]}.jpg', cv2.imread(f'{OUT}/{f}'), [cv2.IMWRITE_JPEG_QUALITY, 94, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444])
     print(key, 'done', flush=True)
 
 if __name__ == '__main__':
