@@ -1,0 +1,14 @@
+[Unit]
+Description=Say on the start-up screen that the last start got stuck
+DefaultDependencies=no
+After=plymouth-start.service
+Conflicts=shutdown.target
+Before=shutdown.target
+RequiresMountsFor=/boot
+# Only there after a stuck start, so this does nothing on a normal one.
+ConditionPathExists=/boot/orrery-stuck
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/orrery/boot-health announce
+TimeoutStartSec=15
