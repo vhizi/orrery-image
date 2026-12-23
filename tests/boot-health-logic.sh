@@ -16,7 +16,7 @@ case $2 in
   unset) sed -i "/^$3=/d" "$f" ;;
 esac
 E
-printf '#!/usr/bin/env bash\nif [[ $1 == rollback ]]; then echo WENT-BACK; exit; fi\n[[ -s %s/status ]] && cat %s/status\n' "$W" "$W" > "$W/bin/bootc"
+printf '#!/usr/bin/env bash\nif [[ $1 == rollback ]]; then echo WENT-BACK; [[ ! -e %s/cant-go-back ]]; exit; fi\n[[ -s %s/status ]] && cat %s/status\n' "$W" "$W" "$W" > "$W/bin/bootc"
 printf '#!/usr/bin/env bash\n[[ -s %s/offered ]] && cat %s/offered\n' "$W" "$W" > "$W/bin/skopeo"
 printf '#!/usr/bin/env bash\nif [[ $1 == show ]]; then cat %s/health; else echo "RESTART"; fi\n' "$W" > "$W/bin/systemctl"
 printf '#!/usr/bin/env bash\ncat %s/fs 2>/dev/null || echo ext2/ext3\n' "$W" > "$W/bin/stat"
@@ -27,7 +27,7 @@ chmod +x "$W"/bin/*
 env_file=$W/boot/grubenv log=$W/store/rejected.jsonl failed=0
 image() { [[ $1 == null ]] && echo null || echo "{\"image\":{\"imageDigest\":\"sha256:$1\"}}"; }
 # state booted staged rollback
-state() { echo "{\"spec\":{\"image\":{\"image\":\"x/y:z\"}},\"status\":{\"booted\":$(image "$1"),\"staged\":$(image "$2"),\"rollback\":$(image "$3")}}" > "$W/status"; }
+state() { echo "{\"spec\":{\"image\":{\"image\":\"x/y:z\"}},\"status\":{\"booted\":$(image "$1"),\"staged\":$(image "$2"),\"rollback\":$(image "$3"),\"rollbackQueued\":${4:-null}}}" > "$W/status"; }
 vars() { printf '%s\n' "$@" > "$env_file"; }
 bh() { got=$(PATH=$W/bin:$PATH bash "$W/bh" "$@" 2>&1); code=$?; }
 # want "what" exit-code text-in-output text-in-boot-variables   ("-" means don't look)
@@ -44,7 +44,10 @@ vars; state A null null; bh arm; want "Nothing waiting: no count" 0 - ""
 state A B null; bh arm; want "An update waiting: the count starts" 0 "3 starts" "boot_counter=3 boot_success=0"
 vars greenboot_next_deployment_id=sha256:B; state B null A; bh settle; want "The update is running: nothing to record" 0 "" -
 [[ ! -e $log ]] || { echo "FAIL: recorded a rejection for an update that's running"; failed=1; }
-state A null B; bh settle; want "Fell back: the update is rejected" 0 "Rejected sha256:B" -
+state A null B true; bh settle; want "The boot menu fell back: rejected, and left for greenboot to make permanent" 0 "Rejected sha256:B" "greenboot_next_deployment_id=sha256:B"
+for q in null '"odd"'; do state A null B "$q"; bh settle; want "bootc doesn't say who starts next ($q): left for greenboot" 0 "" "greenboot_next_deployment_id=sha256:B"; done
+vars greenboot_next_deployment_id=sha256:B fallback=1 boot_counter=0 boot_success=0; state A null B false
+bh settle; want "We already went back: greenboot mustn't switch again" 0 "nothing left to do" "boot_success=0"
 vars greenboot_next_deployment_id=sha256:N fallback=1 boot_counter=2 boot_success=0; state A null Z; bh settle
 want "Never installed: the count is cleared" 0 "never installed" "boot_success=0"
 
@@ -94,6 +97,7 @@ bh settle; want "Only once per start" 0 "left after this one: 2" "greenboot_next
 echo activating > "$W/health"; rm "$W/counted"; vars greenboot_next_deployment_id=sha256:E boot_counter=2
 bh deadline; want "Stuck with a start left: restarts" 0 RESTART "greenboot_next_deployment_id=sha256:E boot_counter=1"; lacks WENT-BACK
 rm "$W/counted"; bh deadline; want "Stuck on the last start: goes back" 0 WENT-BACK "greenboot_next_deployment_id=sha256:E boot_counter=0"
+rm "$W/counted"; touch "$W/cant-go-back"; bh deadline; want "Going back fails: still restarts, to try again" 0 "RESTART" "greenboot_next_deployment_id=sha256:E boot_counter=0"; rm "$W/cant-go-back"; touch "$W/counted"
 state A null E; bh deadline; want "Already back on the old version: no restart" 0 "" -; lacks RESTART
 rm "$W/counted"; bh settle; want "No starts left: the count stays at 0" 0 "" "greenboot_next_deployment_id=sha256:E boot_counter=0"
 echo 'decrement boot_counter' > "$W/boot/grub.cfg"; state E null A; vars greenboot_next_deployment_id=sha256:E boot_counter=2

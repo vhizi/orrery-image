@@ -211,6 +211,8 @@ undone() {
     is "$(guest bootc status --json | jq -r '.status.staged.image.imageDigest // "nothing waiting"')" "nothing waiting"
   check "[$bad] Signing in reaches the desktop" sign_in
   shot "after-$bad"
+  check "[$bad] It restarts" restart
+  check "[$bad] And it's still the version that works" is "$(version)" good
   check "[$bad] The user is told" guest 'test -s /home/tester/.local/state/orrery/boot-health-told'
 }
 
@@ -299,13 +301,17 @@ fi
 keep 2-good
 if [[ $scenario == good && ${GREENBOOT:-on} == on ]]; then
   # An automatic mount on /boot would unmount it when idle, and stop everything that installs and counts updates.
-  both_on='systemctl is-active -q orrery-update-trial.service && systemctl is-active -q greenboot-set-rollback-trigger.service'
+  # greenboot's own shutdown service only starts once an update is waiting, so it isn't in this list.
+  both_on='systemctl is-active -q orrery-update-trial.service && systemctl is-active -q greenboot-healthcheck.service'
   id=$(boot_id)
   sleep 240
   check "[good] After a few idle minutes, /boot is still mounted normally" guest '! systemctl is-active -q boot.automount && test -s /boot/grub2/grub.cfg'
   check "[good] And the parts that install and count updates are still on" \
     guest "$both_on"
   check "[good] On the same start" is "$(boot_id)" "$id"
+  update start
+  settle "$before" 600 || true
+  check "[good] An update installed after that really arrives" is "$(version)" start
   if [[ ${LAYOUT:-normal} == btrfs-boot ]]; then
     say "== 3. With that automatic mount put back, this test must notice =="
     guest 'cp /run/systemd/generator.late/boot.automount /etc/systemd/system/boot.automount' \

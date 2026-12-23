@@ -105,6 +105,14 @@ case ${1:-} in
     [[ -n $next && $next != "$(digests '.status.booted // {}')" ]] || exit 0
     if digests '.status | .rollback, .staged, (.otherDeployments // [])[] | . // {}' | grep -qxF "$next"; then
       reject "$next" "It didn't get as far as the start-up checks."
+      # When the boot menu went back, it's only for this start, and greenboot makes it permanent by switching versions.
+      # When we went back (see deadline), that's already done, and greenboot would switch again, onto the broken one.
+      # bootc says "false" only if the version now running is also the one that starts next time.
+      if [[ $(bootc status --json | jq -r '.status.rollbackQueued') == false ]]; then
+        boot_writable
+        for name in greenboot_next_deployment_id fallback boot_counter; do grub2-editenv "$env_file" unset "$name"; done
+        echo "Already back on this version for good, so greenboot has nothing left to do."
+      fi
     else
       # TEMPORARY, for greenboot 0.16.7: the update was never installed, but greenboot would take that for a failure
       # and roll back the version that works. Drop this when Fedora ships a greenboot with the fix.
@@ -132,7 +140,8 @@ case ${1:-} in
     left=$(get boot_counter)
     if [[ -n $left && $left -le 0 ]] && menu_cant_count; then
       echo "A new update never finished starting. Going back to the version before."
-      bootc rollback
+      # If this fails, the next start tries again.
+      bootc rollback || echo "Going back failed" >&2
     fi
     echo "A new update didn't finish starting in time. Restarting."
     sync
