@@ -35,3 +35,4 @@ install -m644 /tmp/policy.json "$policy"
 /ctx/gaming.sh
 /ctx/hardware.sh
 /ctx/boot-health.sh
+/ctx/branding.sh

@@ -1,0 +1,2 @@
+# Show the start-up screen instead of text.
+kargs = ["rhgb", "quiet"]

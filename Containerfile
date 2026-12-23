@@ -7,6 +7,7 @@ ARG BASE_IMAGE=ghcr.io/ublue-os/kinoite-main:45
 FROM scratch AS ctx
 COPY build_files /
 COPY system_files /system_files
+COPY branding /branding
 COPY cosign.pub /cosign.pub
 
 # Base Image

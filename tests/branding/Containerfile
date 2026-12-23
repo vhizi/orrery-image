@@ -1,0 +1,15 @@
+# The published bespoke image plus this branch's look. Made on the test runner, and never published.
+ARG BASE
+FROM scratch AS ctx
+COPY build_files /
+COPY branding /branding
+COPY system_files /system_files
+FROM ${BASE}
+# For the test only: hold the start for 40 seconds, so the start-up screen can be watched. It also shows that a long
+# start doesn't stall it.
+RUN --mount=type=bind,from=ctx,source=/,target=/ctx --mount=type=tmpfs,dst=/tmp \
+    cp -af /ctx/system_files/. / && /ctx/branding.sh && \
+    printf '[Unit]\nDefaultDependencies=no\nAfter=plymouth-start.service local-fs.target\nBefore=sysinit.target\n[Service]\nType=oneshot\nExecStart=/usr/bin/sleep 20\nExecStart=-/usr/bin/plymouth display-message "--text=This update didn'"'"'t finish starting. Trying once more, then going back to the last good version."\nExecStart=/usr/bin/sleep 20\n' \
+      > /usr/lib/systemd/system/orrery-test-hold.service && \
+    mkdir -p /usr/lib/systemd/system/sysinit.target.wants && \
+    ln -s ../orrery-test-hold.service /usr/lib/systemd/system/sysinit.target.wants/
