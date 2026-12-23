@@ -1,0 +1,6 @@
+[Main]
+Product=Orrery
+Version=45
+BugURL=https://github.com/vhizi/orrery-image/issues
+IsFinal=true
+UUID=orrery-installer

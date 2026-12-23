@@ -44,6 +44,21 @@ RUN rules=/etc/containers/policy.json && [ -e $rules ] || rules=/usr/share/conta
     install -Dm644 /tmp/policy.json /etc/containers/policy.json && rm /tmp/policy.json && \
     jq -e '.transports.docker["ghcr.io/vhizi/orrery"][0].type == "sigstoreSigned"' /etc/containers/policy.json
 
+# Show how much has downloaded. bootc hides its progress when Anaconda runs it.
+RUN mkdir -p /usr/libexec/orrery-installer && mv /usr/bin/bootc /usr/libexec/orrery-installer/bootc
+COPY installer/bootc-progress.sh /usr/bin/bootc
+RUN chmod 755 /usr/bin/bootc && bootc --version
+
+# Call it Orrery. Without /.buildstamp, Anaconda says "anaconda bluesky" and "PRE-RELEASE / TESTING".
+COPY installer/look/buildstamp /.buildstamp
+COPY installer/look/orrery.conf /etc/anaconda/conf.d/90-orrery.conf
+COPY installer/look/orrery.css /usr/share/anaconda/pixmaps/orrery.css
+
+# The installer never tells the system it has finished starting, so its text console warns that "System is booting up"
+# for as long as it runs. This is the service that clears that.
+RUN mkdir -p /usr/lib/systemd/system/anaconda.target.wants && \
+    ln -sf ../systemd-user-sessions.service /usr/lib/systemd/system/anaconda.target.wants/systemd-user-sessions.service
+
 # The rest is what Fedora's own tools normally do to make the installer start by itself.
 RUN echo "install:x:0:0:root:/root:/usr/libexec/anaconda/run-anaconda" >> /etc/passwd && \
     echo "install::14438:0:99999:7:::" >> /etc/shadow && \

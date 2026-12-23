@@ -54,10 +54,16 @@ shot() {
 echo "Installing"
 last_size=
 idle=0
+restarted=
 start_vm install -drive file="$iso",media=cdrom,readonly=on -drive file="$work/answers.img",format=raw,if=virtio
 for minute in $(seq -w 1 40); do
-  sleep 60
-  kill -0 "$vm" 2>/dev/null || break
+  # The installer restarts the machine at the end. The firmware then names what it starts, a second time.
+  for _ in $(seq 60); do
+    sleep 1
+    starts=$(grep -ac 'BdsDxe: starting' "$out/install-serial.log" || true)
+    if ((starts >= 2)); then restarted=yes; break 2; fi
+    kill -0 "$vm" 2>/dev/null || break 2
+  done
   shot "install-$minute"
   # Give up early if nothing has been written to the disk for 8 minutes.
   size=$(du -k "$work/disk.qcow2" | cut -f1)
@@ -72,12 +78,16 @@ for minute in $(seq -w 1 40); do
     last_size=$size
   fi
 done
-if kill -0 "$vm" 2>/dev/null; then
-  echo "The installer hadn't finished after 40 minutes" >&2
+if [[ -z $restarted ]]; then
+  echo "The machine didn't restart by itself within 40 minutes, or turned itself off" >&2
   exit 1
 fi
-wait "$vm"
-echo "The installer turned the machine off after about $((10#$minute)) minutes"
+echo "The installer restarted the machine after about $((10#$minute)) minutes"
+next=$(grep -a 'BdsDxe: starting' "$out/install-serial.log" | tail -1 | tr -d '\r')
+echo "It then started: $next"
+# Stop at the boot menu, take the installer out, and start again.
+kill "$vm"
+wait "$vm" || true
 qemu-img info "$work/disk.qcow2" | grep 'disk size'
 
 echo "Starting the installed system"
@@ -108,6 +118,11 @@ guest 'for c in "getenforce" "sestatus" "cat /proc/cmdline" "rpm-ostree kargs" "
   journalctl --no-pager -u bazzite-hardware-setup -u greenboot-healthcheck
   echo "### denials"; journalctl -b --no-pager | grep -i "avc:.*denied"' > "$out/installed-system.txt" || true
 
+check "After the installer, the disk starts and not the installer again" grep -qv 'DVD-ROM' <<< "$next"
+guest 'cat /var/log/anaconda/anaconda.log' > "$out/anaconda.log" || true
+guest 'cat /var/log/anaconda/journal.log' > "$out/installer-journal.log" || true
+check "The installer showed how much had downloaded" grep -qE 'downloaded [0-9.]+ of about [0-9.]+ GB' "$out/installer-journal.log"
+check "The installer's console no longer says the system is starting" grep -q 'Finished systemd-user-sessions.service' "$out/installer-journal.log"
 image=$(guest bootc status --json | jq -r .status.booted.image.image.image)
 echo "Installed image: $image" | tee -a "$out/results.txt"
 check "It runs and follows known-good" [ "$image" = ghcr.io/vhizi/orrery:known-good ]

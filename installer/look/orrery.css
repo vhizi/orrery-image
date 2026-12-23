@@ -1,0 +1,7 @@
+/* Takes Fedora's logo and artwork out of the installer. Plain on purpose: the real look comes from the design. */
+.logo-sidebar, AnacondaSpokeWindow #nav-box {
+    background-color: #14161c;
+    background-image: none;
+}
+AnacondaSpokeWindow #nav-box { color: white; }
+.logo, .product-logo { background-image: none; }
