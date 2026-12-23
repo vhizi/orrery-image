@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Installs Orrery from the installer in a throwaway virtual machine, then starts the result.
 # Usage: installer/test.sh path/to/installer.iso output-folder
+# MODE=fresh (the default): install, check, then switch to bespoke-known-good. MODE=update: install the older
+# build in OLD, still following known-good, and let it update.
 # Needs qemu, OVMF, mtools, dosfstools, socat, netpbm, jq, ssh and /dev/kvm. Screenshots go in the output folder.
 set -euo pipefail
 
@@ -17,7 +19,14 @@ cp /usr/share/OVMF/OVMF_VARS_4M.fd "$work/vars.fd"
 # Anaconda reads its answers from any disk labelled OEMDRV that holds a ks.cfg.
 truncate -s 8M "$work/answers.img"
 mkfs.vfat -n OEMDRV "$work/answers.img" >/dev/null
-mcopy -i "$work/answers.img" "$here/test.ks" ::ks.cfg
+mode=${MODE:-fresh}
+image=ghcr.io/vhizi/orrery
+cp "$here/test.ks" "$work/ks.cfg"
+if [[ $mode == update ]]; then
+  sed -i "s#--source-imgref registry:$image:known-good#--source-imgref registry:$image:${OLD:?}#" "$work/ks.cfg"
+  grep -q "$OLD" "$work/ks.cfg"
+fi
+mcopy -i "$work/answers.img" "$work/ks.cfg" ::ks.cfg
 
 # A key made here and thrown away with the machine, handed over from outside, so nothing is added to the installer.
 ssh-keygen -q -t ed25519 -N '' -C throwaway -f "$work/key"
@@ -97,16 +106,21 @@ start_vm boot \
   -smbios "type=11,value=io.systemd.credential.binary:systemd.unit-dropin.multi-user.target=$sshd_on"
 # On its first start, Bazzite's hardware setup saves some start-up settings and restarts the machine. So wait until
 # it has finished starting, and is still on that same start 20 seconds later.
-settled=
-for step in $(seq -w 1 48); do
-  sleep 15
-  kill -0 "$vm" 2>/dev/null || { echo "The installed system turned itself off" >&2; exit 1; }
-  shot "boot-$step"
-  now=$(guest 'case $(systemctl is-system-running) in running | degraded) cat /proc/sys/kernel/random/boot_id ;; esac' 2>/dev/null) || true
-  [[ -n $now && $now == "$settled" ]] && break
-  settled=$now
-done
-[[ -n $settled && $now == "$settled" ]] || { echo "The installed system didn't finish starting within 12 minutes" >&2; exit 1; }
+# wait_settled name start-to-ignore
+wait_settled() {
+  settled=
+  for step in $(seq -w 1 48); do
+    sleep 15
+    kill -0 "$vm" 2>/dev/null || { echo "The installed system turned itself off" >&2; exit 1; }
+    shot "$1-$step"
+    now=$(guest 'case $(systemctl is-system-running) in running | degraded) cat /proc/sys/kernel/random/boot_id ;; esac' 2>/dev/null) || true
+    [[ -n $now && $now != "${2:-}" && $now == "$settled" ]] && return
+    settled=$now
+  done
+  echo "The installed system didn't finish starting within 12 minutes" >&2
+  exit 1
+}
+wait_settled boot
 echo "Starts so far: $(guest 'journalctl --list-boots --no-pager -q | wc -l')" | tee -a "$out/results.txt"
 sleep 30
 shot signed-out
@@ -123,9 +137,53 @@ guest 'cat /var/log/anaconda/anaconda.log' > "$out/anaconda.log" || true
 guest 'cat /var/log/anaconda/journal.log' > "$out/installer-journal.log" || true
 check "The installer showed how much had downloaded" grep -qE 'downloaded [0-9.]+ of about [0-9.]+ GB' "$out/installer-journal.log"
 check "The installer's console no longer says the system is starting" grep -q 'Finished systemd-user-sessions.service' "$out/installer-journal.log"
-image=$(guest bootc status --json | jq -r .status.booted.image.image.image)
-echo "Installed image: $image" | tee -a "$out/results.txt"
-check "It runs and follows known-good" [ "$image" = ghcr.io/vhizi/orrery:known-good ]
+follows=$(guest bootc status --json | jq -r .status.booted.image.image.image)
+echo "Installed image: $follows" | tee -a "$out/results.txt"
+check "It runs and follows known-good" [ "$follows" = "$image:known-good" ]
+
+# Signatures. Every start so far is in this list, the very first one included.
+guest 'rpm-ostree status; bootc status --json; cat /etc/containers/policy.json; bootc --version' > "$out/signed.txt" 2>&1 || true
+# all_signed   Every installed version, not just the running one, is the signed kind.
+all_signed() {
+  local list
+  list=$(guest rpm-ostree status --json | jq -r '.deployments[]."container-image-reference"')
+  echo "Addresses: $(xargs <<< "$list")" | tee -a "$out/results.txt"
+  [[ -n $list ]] && ! grep -qv '^ostree-image-signed:' <<< "$list"
+}
+check "It's ostree-image-signed from its first start" all_signed
+check "bootc says the same" [ "$(guest bootc status --json | jq -r '.status.booted.image.image.signature')" = containerPolicy ]
+check "The rules still have the base's catch-all, so this is the policy as it is" \
+  guest "jq -e '.default[0].type == \"reject\" and .transports.docker[\"\"][0].type == \"insecureAcceptAnything\"
+    and .transports.docker[\"$image\"][0].type == \"sigstoreSigned\"' /etc/containers/policy.json"
+check "bootc can look for updates" guest 'bootc upgrade --check'
+check "rpm-ostree can look for updates" guest 'rpm-ostree upgrade --check'
+# Somebody else's key: everything that fetches must now refuse, because of the signature.
+wrong=$(openssl ecparam -name prime256v1 -genkey -noout | openssl ec -pubout 2>/dev/null | base64 -w0)
+guest "cp -a /etc/pki/containers/orrery.pub /root/orrery.pub && echo $wrong | base64 -d > /etc/pki/containers/orrery.pub"
+refused() {
+  if guest "$1" > "$out/refused.txt" 2>&1; then return 1; fi
+  tail -1 "$out/refused.txt" | cut -c1-300 | tee -a "$out/results.txt"
+  grep -qE 'signature verification failed|signature was required' "$out/refused.txt"
+}
+check "With a wrong key, bootc refuses to update" refused 'bootc upgrade'
+check "With a wrong key, rpm-ostree refuses too" refused 'rpm-ostree upgrade'
+check "With a wrong key, switching is refused" refused "bootc switch --enforce-container-sigpolicy $image:bespoke-known-good"
+check "Nothing was installed by any of those" [ "$(guest bootc status --json | jq -r '.status.staged')" = null ]
+guest 'cat /root/orrery.pub > /etc/pki/containers/orrery.pub'
+
+if [[ $mode == update ]]; then
+  old=$(guest bootc status --json | jq -r .status.booted.image.imageDigest)
+  new=$(skopeo inspect --format '{{.Digest}}' "docker://$image:known-good")
+  check "It starts out on an older build" [ "$old" != "$new" ]
+  check "It updates" guest 'bootc upgrade' > "$out/upgrade.txt" 2>&1
+  tail -1 "$out/results.txt"
+  id=$(guest cat /proc/sys/kernel/random/boot_id)
+  guest systemctl reboot || true
+  wait_settled updated "$id"
+  check "After restarting it runs the newer build" [ "$(guest bootc status --json | jq -r .status.booted.image.imageDigest)" = "$new" ]
+  check "And everything is still the signed kind" all_signed
+  exit "$failed"
+fi
 check "It calls itself Orrery" guest 'grep -qx "PRETTY_NAME=\"Orrery\"" /usr/lib/os-release'
 check "SELinux is enforcing" guest '[ "$(getenforce)" = Enforcing ]'
 check "SELinux is set to enforcing in its settings" guest 'grep -qx "SELINUX=enforcing" /etc/selinux/config'
@@ -146,15 +204,65 @@ check "The start-up health check ran without errors" ran_ok greenboot-healthchec
 echo "Failed services: $(guest 'systemctl --failed --no-legend --plain' | cut -d' ' -f1 | xargs)" | tee -a "$out/results.txt"
 
 # Sign in as the test account from test.ks.
-password=orrery-test
-for ((p = 0; p < ${#password}; p++)); do
-  key=${password:p:1}
-  [[ $key == - ]] && key=minus
-  echo "sendkey $key" | socat - "UNIX-CONNECT:$work/monitor" >/dev/null
-  sleep 0.2
-done
-echo "sendkey ret" | socat - "UNIX-CONNECT:$work/monitor" >/dev/null
-sleep 60
+sign_in() {
+  local password=orrery-test
+  for ((p = 0; p < ${#password}; p++)); do
+    key=${password:p:1}
+    [[ $key == - ]] && key=minus
+    echo "sendkey $key" | socat - "UNIX-CONNECT:$work/monitor" >/dev/null
+    sleep 0.2
+  done
+  echo "sendkey ret" | socat - "UNIX-CONNECT:$work/monitor" >/dev/null
+  sleep 60
+}
+sign_in
 shot signed-in
 check "The desktop starts after signing in" guest 'pgrep -u tester plasmashell >/dev/null'
+
+# What starts by itself, and the boot menu, on a normal start.
+# restart_watching name   Restart, photographing the first 40 seconds closely enough to catch a menu that shows for a second.
+restart_watching() {
+  local id n
+  id=$(guest cat /proc/sys/kernel/random/boot_id)
+  guest systemctl reboot || true
+  mkdir -p "$out/$1"
+  for n in $(seq -w 1 100); do
+    echo "screendump $work/shot.ppm" | socat - "UNIX-CONNECT:$work/monitor" >/dev/null 2>&1 || true
+    sleep 0.3
+    pnmtopng "$work/shot.ppm" > "$out/$1/$n.png" 2>/dev/null || true
+  done
+  wait_settled "$1" "$id"
+}
+no_failed_units() {
+  local units
+  units=$(guest 'systemctl --failed --no-legend --plain' | cut -d' ' -f1 | xargs)
+  echo "Failed units: ${units:-none}" | tee -a "$out/results.txt"
+  [[ -z $units ]]
+}
+guest 'cat /boot/grub2/grub.cfg; echo "### grubenv"; grub2-editenv /boot/grub2/grubenv list; echo "### fstab"; cat /etc/fstab; echo "### mounts"; findmnt -A' \
+  > "$out/boot-and-mounts.txt" 2>&1 || true
+
+echo "== From this install to bespoke-known-good =="
+check "It switches to bespoke" guest "bootc switch --enforce-container-sigpolicy $image:bespoke-known-good" > "$out/switch.txt" 2>&1
+tail -1 "$out/results.txt"
+restart_watching bespoke
+guest 'systemctl --failed --no-pager; systemctl status --no-pager systemd-remount-fs plasma-setup; cat /etc/fstab; findmnt -A; ls -l /etc/plasma-setup-done; ls /etc/*.conf.d; journalctl -b --no-pager' \
+  > "$out/bespoke.txt" 2>&1 || true
+check "[bespoke] It's running" [ "$(guest bootc status --json | jq -r .status.booted.image.image.image)" = "$image:bespoke-known-good" ]
+check "[bespoke] Everything is still the signed kind" all_signed
+check "[bespoke] No failed units" no_failed_units
+check "[bespoke] KDE's own first run didn't start" guest '! journalctl -b --no-pager -q -o cat | grep -q "Plasma Setup Boot Utility started"'
+shot bespoke-first-screen
+# If it did start, finish it by hand, so the rest can still be checked.
+if ! guest 'test -e /etc/plasma-setup-done || ! test -e /usr/lib/systemd/system/plasma-setup.service'; then
+  guest 'touch /etc/plasma-setup-done; rm -f /etc/plasmalogin.conf.d/99-plasma-setup.conf /etc/sddm.conf.d/99-plasma-setup.conf'
+fi
+restart_watching bespoke-again
+check "[bespoke] greenboot marked this start as good, with nobody signed in" \
+  guest '! loginctl list-sessions --no-legend | grep -q tester && grub2-editenv /boot/grub2/grubenv list | grep -qx boot_success=1'
+check "[bespoke] No failed units on the next start either" no_failed_units
+sign_in
+shot bespoke-signed-in
+check "[bespoke] The desktop starts after signing in" guest 'pgrep -u tester plasmashell >/dev/null'
+check "[bespoke] KDE's Welcome Center doesn't open" guest '! pgrep -u tester -f plasma-welcome'
 exit "$failed"
