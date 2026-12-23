@@ -4,7 +4,9 @@
 #                   failed, so an update that dies before them would never be undone.
 #   settle          before the checks: use up one start if the boot menu doesn't, and if an update was given up on,
 #                   record which one
-#   deadline        an update that got stuck before the checks finished: restart, which uses up one start
+#   deadline        an update that got stuck before the checks finished: restart, which uses up one start. Stuck twice in
+#                   a row: go back on the next start, whatever is left of the count. Failed checks keep the full count
+#   announce        early in the start after a stuck one: say on the start-up screen what's happening
 #   tidy            after the checks: if greenboot gave up with no update to undo, clear the used-up count
 #   rejected        record the running version as rejected (called when its last start failed)
 #   update-allowed  fails only if the update on offer is definitely one this machine already rejected
@@ -16,6 +18,9 @@ starts=3
 env_file=/boot/grub2/grubenv
 store=/var/lib/orrery/boot-health
 log=$store/rejected.jsonl # one line for each rejected update, for the flight recorder
+# The update that got stuck on the last start, and how often in a row. Beside the boot settings, because an update can
+# get stuck before anything else is available. The boot menu never reads it.
+stuck_note=/boot/orrery-stuck
 
 get() { grub2-editenv "$env_file" list 2>/dev/null | sed -n "s/^$1=//p"; }
 # These services have their own view of the mounts, so this never leaves /boot writable for anything else.
@@ -52,6 +57,13 @@ count() {
   touch /run/orrery-start-counted
   echo "The boot menu can't count starts, so counted this one. $((left - 1)) left."
 }
+# Shown on the start-up screen's message line. Once the sign-in screen is up there's no such line, so it's only logged.
+on_screen() {
+  local text="This update didn't finish starting. Trying once more, then going back to the last good version."
+  if [[ $1 == 2 ]]; then text="Going back to the last good version."; fi
+  if timeout 5 plymouth display-message --text="$text" 2>/dev/null; then echo "On screen: $text"; else echo "No start-up screen to show: $text"; fi
+}
+forget_stuck() { if [[ -e $stuck_note ]]; then boot_writable; rm -f "$stuck_note"; fi; }
 digests() { bootc status --json | jq -r "$1 | .image.imageDigest // empty"; }
 
 # known digest   True only if the log definitely lists this digest. Lines that can't be read are skipped and mentioned.
@@ -89,6 +101,7 @@ case ${1:-} in
   arm)
     [[ -n $(digests '.status.staged // {}') ]] || exit 0
     boot_writable
+    forget_stuck || echo "Couldn't clear the note about the last stuck start" >&2
     for try in 1 2 3; do
       grub2-editenv "$env_file" set "boot_counter=$starts" boot_success=0
       if [[ $(get boot_counter) == "$starts" ]]; then break; fi
@@ -137,17 +150,37 @@ case ${1:-} in
     [[ -z $booted || $booted == "$next" ]] || exit 0 # already back on the version before
     case $(systemctl show -P ActiveState greenboot-healthcheck.service) in active | failed) exit 0 ;; esac
     count
+    boot_writable || true
+    times=1
+    if [[ $(cat "$stuck_note" 2>/dev/null) == "$next 1" ]]; then
+      times=2
+      # No starts left: that's what makes the next start go back.
+      grub2-editenv "$env_file" set boot_counter=0 boot_success=0 || echo "Couldn't end the count early, so it keeps its other tries" >&2
+    fi
     left=$(get boot_counter)
+    if [[ -n $left && $left -le 0 ]]; then times=2; fi
+    # Without the note the update only keeps its full count, as before.
+    { echo "$next $times" > "$stuck_note.new" && mv "$stuck_note.new" "$stuck_note"; } || echo "Couldn't note that this start got stuck" >&2
+    on_screen "$times"
     if [[ -n $left && $left -le 0 ]] && menu_cant_count; then
       echo "A new update never finished starting. Going back to the version before."
       # If this fails, the next start tries again.
       bootc rollback || echo "Going back failed" >&2
     fi
     echo "A new update didn't finish starting in time. Restarting."
+    sleep 10 # long enough to read the message
+    timeout 5 journalctl --sync || true
     sync
     systemctl --force reboot
     ;;
+  announce)
+    { read -r update times < "$stuck_note"; } 2>/dev/null || exit 0
+    [[ $update == "$(get greenboot_next_deployment_id)" ]] || exit 0
+    on_screen "$times"
+    ;;
   tidy)
+    # The checks ran, so this start wasn't stuck.
+    forget_stuck || true
     left=$(get boot_counter)
     [[ -z $(get greenboot_next_deployment_id) && $left =~ ^-?[0-9]+$ && $left -le 0 ]] || exit 0
     boot_writable

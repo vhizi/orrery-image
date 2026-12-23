@@ -354,7 +354,15 @@ fi
 stuck)
 say "== 3. It gets stuck before the checks =="
 update stuck
+(for n in $(seq -w 60); do shot "stuck-$n"; sleep 15; done) & shots=$! # what's on the screen meanwhile
 undone stuck "It didn't get as far as the start-up checks."
+kill "$shots" 2>/dev/null || true
+said=$(guest "journalctl -u orrery-boot-deadline.service -u orrery-boot-announce.service --since @$since_time -o cat --no-pager -q")
+check "[stuck] It went back after two stuck starts" is "$(grep -c "didn't finish starting in time" <<< "$said")" 2
+check "[stuck] It said it was trying once more, before the restart and after it" is "$(grep -c 'Trying once more' <<< "$said")" 2
+check "[stuck] Then that it was going back, before the restart and after it" is "$(grep -c 'Going back to the last good version' <<< "$said")" 2
+say "NOTE: $(grep -c '^On screen' <<< "$said" || true) of those 4 were shown on the start-up screen"
+check "[stuck] Nothing is left behind" guest 'test ! -e /boot/orrery-stuck'
 
 ;;
 crash)
