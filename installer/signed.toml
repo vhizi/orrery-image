@@ -1,0 +1,4 @@
+# Fresh installs follow the signed kind of address (ostree-image-signed), so bootc refuses to update if the machine's
+# signature rules are ever replaced by ones that accept anything by default. Orrery's own rule does the checking.
+[install]
+enforce-container-sigpolicy = true
