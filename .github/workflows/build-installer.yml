@@ -81,7 +81,7 @@ jobs:
         include:
           - {id: wrong-key, name: A wrong key stops the install}
           - {id: fresh, name: "Fresh install, then bespoke"}
-          - {id: compression, name: "Is the disk compressed, on main and bespoke"}
+          - {id: compression, name: "Is the disk compressed, on new and existing installs"}
           # An older signed build, to have a real update to install. Any build older than known-good will do.
           - {id: update, name: "Fresh install of an older build, then its update", old: latest-20261222-d7628ea}
 

@@ -1,11 +1,26 @@
 #!/usr/bin/env bash
 # Stands in for "bootc" inside the installer, so the screen shows how much of Orrery has downloaded.
 # bootc hides its own progress bar when Anaconda runs it, so a slow download looks frozen. This runs the real bootc
-# unchanged and adds a line every 15 seconds, worked out from what the network has received.
+# and adds a line every 15 seconds, worked out from what the network has received.
+# It also turns on disk compression in the installed system's start-up options. bootc only carries over the name of the
+# btrfs subvolume, so on btrfs this hands it the disk and the full options itself. On other disks bootc decides, as before:
+# a btrfs option there would stop the machine from starting.
 real=${ORRERY_REAL_BOOTC:-/usr/libexec/orrery-installer/bootc}
 net=${ORRERY_NET:-/sys/class/net}
 every=${ORRERY_EVERY:-15}
 [[ $1 == install && $2 == to-filesystem ]] || exec -a bootc "$real" "$@"
+
+options=("$@")
+target=${!#}
+if [[ $(findmnt -nro FSTYPE --target "$target") == btrfs && " $* " != *root-mount-spec* && " $* " != *rootflags=* ]]; then
+  uuid=$(findmnt -nro UUID --target "$target")
+  subvol=$(findmnt -nro OPTIONS --target "$target" | tr , '\n' | sed -n 's/^subvol=//p')
+  if [[ -n $uuid && -n $subvol ]]; then
+    options+=("--root-mount-spec=UUID=$uuid" "--karg=rootflags=subvol=$subvol,compress=zstd:1")
+  else
+    echo "Couldn't read the disk's ID or subvolume, so leaving its start-up options to bootc" >&2
+  fi
+fi
 
 received() {
   local sum=0 n f
@@ -53,5 +68,5 @@ show() {
   done
 }
 
-"$real" "$@" 2>&1 | show
+"$real" "${options[@]}" 2>&1 | show
 exit "${PIPESTATUS[0]}"

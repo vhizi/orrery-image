@@ -2,7 +2,8 @@
 # Installs Orrery from the installer in a throwaway virtual machine, then starts the result.
 # Usage: installer/test.sh path/to/installer.iso output-folder
 # MODE=fresh (the default): install, check, then switch to bespoke-known-good. MODE=update: install the older
-# build in OLD, still following known-good, and let it update. MODE=compression: is the disk compressed, on main and bespoke?
+# build in OLD, still following known-good, and let it update. MODE=compression: is the disk
+# compressed, on a new install and on existing ones, on main and bespoke?
 # Needs qemu, OVMF, mtools, dosfstools, socat, netpbm, jq, ssh and /dev/kvm. Screenshots go in the output folder.
 set -euo pipefail
 
@@ -163,58 +164,33 @@ if [[ $mode == compression ]]; then
     guest "rpm-ostree kargs --delete=rootflags=$old --append=rootflags=$1" >> "$out/compression.txt" 2>&1
     again "$2"
   }
-  # try_both image   The two proposed ways, each by itself, only in this throwaway machine.
-  try_both() {
-    note "== [$1] Trying a remount early in the start =="
-    guest 'cat > /etc/systemd/system/orrery-try-compress.service <<X
-[Unit]
-DefaultDependencies=no
-RequiresMountsFor=/var
-Before=sysinit.target systemd-tmpfiles-setup.service
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-ExecStart=/usr/bin/mount -o remount,compress=zstd:1 /var
-X
-      mkdir -p /etc/systemd/system/sysinit.target.wants
-      ln -s ../orrery-try-compress.service /etc/systemd/system/sysinit.target.wants/'
-    again "$1-remount"
-    look "$1, remount of /var"
-    check "[$1, trial] One remount of /var compresses everything" [ "$good" = yes ]
-    guest 'systemctl status --no-pager orrery-try-compress; journalctl -b --no-pager -u orrery-try-compress' >> "$out/compression.txt" 2>&1 || true
-    check "[$1, trial] /sysroot is still read-only, and /var isn't" \
-      guest 'findmnt -no VFS-OPTIONS /sysroot | grep -qw ro && findmnt -no VFS-OPTIONS /var | grep -qw rw'
-    check "[$1, trial] The failed units are the same as before" [ "$(guest 'systemctl --failed --no-legend --plain' | cut -d' ' -f1 | xargs)" = "$failed_before" ]
-    guest 'rm /etc/systemd/system/orrery-try-compress.service /etc/systemd/system/sysinit.target.wants/orrery-try-compress.service'
+  sysroot_read_only() { guest 'findmnt -no VFS-OPTIONS /sysroot | grep -qw ro && findmnt -no VFS-OPTIONS /var | grep -qw rw'; }
 
-    note "== [$1] Trying it in the start-up options instead =="
-    flags=$(rootflags)
-    set_rootflags "$flags,compress=zstd:1" "$1-options"
-    look "$1, start-up options"
-    check "[$1, trial] The start-up options compress everything" [ "$good" = yes ]
-    check "[$1, trial] With one rootflags, holding both settings" \
-      [ "$(guest cat /proc/cmdline | tr ' ' '\n' | grep '^rootflags=')" = "rootflags=$flags,compress=zstd:1" ]
-    set_rootflags "$flags" "$1-options-off"
-    check "[$1] The trial's option is gone again" [ "$(rootflags)" = "$flags" ]
-  }
+  note "== As the installer left it =="
+  first=$(guest "journalctl -k -b \$(journalctl --list-boots -o json --no-pager | jq -r '.[0].boot_id') -o cat --no-pager -q" | sed -n 's/^Command line: //p')
+  echo "$first" > "$out/first-start-options.txt"
+  check "[installer] The very first start had one rootflags, with compress=zstd:1" \
+    [ "$(tr ' ' '\n' <<< "$first" | grep '^rootflags=')" = "rootflags=subvol=/root,compress=zstd:1" ]
+  check "[installer] So does this start" [ "$(rootflags)" = "subvol=/root,compress=zstd:1" ]
+  look "fresh install"
+  check "[installer] findmnt shows compress=zstd:1 on every btrfs mount, and new files are really compressed" [ "$good" = yes ]
+  check "[installer] /sysroot is still read-only, and /var isn't" sysroot_read_only
+  check "[installer] No failed units" no_failed_units
+
   for now_on in main bespoke; do
     if [[ $now_on == bespoke ]]; then
       guest "bootc switch --enforce-container-sigpolicy $image:bespoke-known-good" > "$out/switch.txt" 2>&1
       again bespoke
-      # KDE's first run may still be in this version. It would hold up nothing here, but nothing needs it either.
       check "bespoke is running" [ "$(guest bootc status --json | jq -r .status.booted.image.image.image)" = "$image:bespoke-known-good" ]
     fi
-    # Every machine installed so far has no compression in its start-up options. Start from exactly that.
-    set_rootflags "$(rootflags | sed 's/,compress[^,]*//g')" "$now_on-existing"
-    note "== $now_on, as it's published =="
-    look "$now_on, as published"
+    # Machines installed before this have no compression in their start-up options, so the image's own service has to do it.
+    set_rootflags "subvol=/root" "$now_on-existing"
+    note "== $now_on, on a machine installed before this =="
+    check "[$now_on] The start-up options don't mention compression" [ "$(rootflags)" = "subvol=/root" ]
+    look "$now_on, existing install"
     check "[$now_on] findmnt shows compress=zstd:1 on every btrfs mount, and new files are really compressed" [ "$good" = yes ]
-    failed_before=$(guest 'systemctl --failed --no-legend --plain' | cut -d' ' -f1 | xargs)
-    if [[ $good == no ]]; then
-      # Without this, a trial could pass because something else had already turned it on.
-      check "[$now_on] Compression is really off before the trials" guest '! findmnt -l -t btrfs -no OPTIONS | grep -q compress'
-      try_both "$now_on"
-    fi
+    check "[$now_on] /sysroot is still read-only, and /var isn't" sysroot_read_only
+    check "[$now_on] No failed units" no_failed_units
   done
   exit "$failed"
 fi
