@@ -157,7 +157,7 @@ chosen by each look-and-feel package (`[Sounds] Theme`).
 
 ## The Deep space boot score (`kde/sounds/orrery-deep-space/`)
 Added 24 December 2026 by the project lead. Remake with `python3 source/bootscore.py`. The boot's own score, the same
-in every theme, made from scratch: a low pipe-organ swell, dry woody clock ticks, organ notes for the nine areas in a
+in every theme, made from scratch: a deep pad swell, dry woody clock ticks, glass notes for the nine areas in a
 large, slightly dulled room, and an open chord leaning hopeful as the map opens.
 - It ships as **cues**, because the start-up changes every time (how many checks, which areas have something waiting).
   `cues.json` says when each plays: swell when audio comes up, a tick per check, the orbit chime, the waiting loop
