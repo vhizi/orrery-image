@@ -211,12 +211,52 @@ check "The start-up health check ran without errors" ran_ok greenboot-healthchec
 check "The automatic update timer is running ($timer)" guest "systemctl is-active $timer && systemctl is-enabled $timer"
 guest 'systemctl list-timers --all --no-pager; journalctl --no-pager -u bazzite-hardware-setup -u greenboot-healthcheck' \
   > "$out/3-orrery-services.txt" 2>&1 || true
-say "Failed services: $(guest 'systemctl --failed --plain --no-legend' | awk '{print $1}' | xargs)"
+failed_units=$(guest 'systemctl --failed --plain --no-legend' | awk '{print $1}' | xargs)
+say "Failed services: $failed_units"
 if [[ $tag == bespoke* ]]; then
+  check "Nothing failed to start" is "$failed_units" ""
+  check "The service that can't work on a composefs / is off" is "$(guest systemctl is-enabled systemd-remount-fs.service)" masked
+  check "KDE's own first run and Welcome Center are gone" guest '! rpm -q plasma-setup && ! rpm -q plasma-welcome && ! rpm -q plasma-welcome-fedora'
+  # As if KDE's first run had been interrupted before the switch.
+  guest 'for d in plasmalogin sddm; do mkdir -p /etc/$d.conf.d; printf "[Autologin]\nUser=plasma-setup\n" > /etc/$d.conf.d/99-plasma-setup.conf; done
+    systemd-tmpfiles --remove --boot orrery-first-run.conf' || true
+  check "A sign-in setting it left behind is cleared" guest '! ls /etc/plasmalogin.conf.d/99-plasma-setup.conf /etc/sddm.conf.d/99-plasma-setup.conf 2>/dev/null'
   check "KDE is told the system is called Orrery" guest '. /etc/os-release && [ "$NAME" = Orrery ]'
   check "mcelog is off" guest '! systemctl is-active -q mcelog.service && ! systemctl is-enabled -q mcelog.service'
   check "rasdaemon is recording hardware errors" \
     guest 'systemctl is-active rasdaemon.service && ls /var/lib/rasdaemon/ras-mc_event.db'
+  # It sometimes gave up quietly at start-up. Start it from nothing 20 times, as a restart of the machine would.
+  check "And it starts properly 20 times out of 20" guest 'd=/sys/kernel/tracing/instances/rasdaemon
+    for n in $(seq 20); do
+      systemctl stop rasdaemon.service; systemctl reset-failed rasdaemon.service 2>/dev/null
+      for _ in 1 2 3 4 5; do rmdir $d && break; sleep 0.2; done
+      if [ -e $d ]; then echo "start $n: the folder could not be removed"; exit 1; fi
+      systemctl start rasdaemon.service; sleep 0.5
+      systemctl is-active -q rasdaemon.service || { echo "start $n: it gave up"; exit 1; }
+    done'
+  check "Its folder is there, with recording of processor, memory and disk errors switched on" guest 'cd /sys/kernel/tracing/instances/rasdaemon &&
+    for e in mce/mce_record ras/mc_event block/block_rq_error; do echo "$e: $(cat events/$e/enable)"; [ "$(cat events/$e/enable)" = 1 ] || exit 1; done'
+  # Cause a real error, and find it in the records: a pretend disk, kept in a file that has run out of room, can't be written to.
+  guest 'mkdir -p /run/tiny && mount -t tmpfs -o size=1M tmpfs /run/tiny && truncate -s 16M /run/tiny/disk && disk=$(losetup -f --show /run/tiny/disk)
+    lsblk -dno MAJ:MIN $disk | xargs > /run/pretend-disk
+    dd if=/dev/urandom of=$disk bs=64k count=64 oflag=direct; sleep 10
+    losetup -d $disk; umount /run/tiny; journalctl -b -k --no-pager -q | grep "I/O error\|space allocation" | tail -3' > "$out/3-orrery-disk-error.txt" 2>&1 || true
+  guest cat /var/lib/rasdaemon/ras-mc_event.db > "$work/errors.db" || true
+  found=yes
+  recorded=$(python3 "$(dirname "$0")/disk-errors.py" "$work/errors.db" "$(guest cat /run/pretend-disk)" 2>&1) || found=no
+  echo "$recorded" >> "$out/3-orrery-disk-error.txt"
+  check "A disk error caused on purpose is in its records ($(tail -1 <<< "$recorded"))" is "$found" yes
+fi
+check "The compression service ran without errors" ran_ok orrery-compress-disk.service
+disk=$(guest findmnt -no FSTYPE /var)
+say "$(guest journalctl -b -u orrery-compress-disk -o cat --no-pager -q -t compress-disk | tail -1)"
+if [[ $disk == btrfs ]]; then
+  check "Compression is on for every btrfs mount" guest 'l=$(findmnt -l -t btrfs -no TARGET,OPTIONS); echo "$l"; ! grep -qv compress= <<< "$l"'
+  # The kernel marks compressed pieces "encoded".
+  check "New files are really stored compressed" guest 'f=/var/lib/orrery-compression-test; yes Orrery | head -c 64M > $f; sync $f
+    p=$(filefrag -v $f | tail -n +4 | grep -v "extents\? found"); rm $f; [ -n "$p" ] && ! grep -qv encoded <<< "$p"'
+else
+  say "NOTE: this disk is $disk, so there's no compression to check here. The installer's test covers btrfs."
 fi
 say "Signature setting on the running system: $(field 3-orrery '.status.booted.image.image.signature | tojson')"
 
@@ -232,6 +272,10 @@ tail -1 "$results"
 
 say "== 4. Are updates checked against Orrery's key? =="
 guest cat /etc/containers/policy.json > "$out/4-orrery-policy.json" || true
+# bootc's "signed" setting only looks at the default rule, so it wouldn't notice Orrery's own rule going missing.
+check "The rule that Orrery must be signed with Orrery's key is there" jq -e '.transports.docker["ghcr.io/vhizi/orrery"]
+  == [{type: "sigstoreSigned", keyPath: "/etc/pki/containers/orrery.pub", signedIdentity: {type: "matchRepository"}}]' "$out/4-orrery-policy.json"
+check "And the key is Orrery's" is "$(guest cat /etc/pki/containers/orrery.pub)" "$(cat "$(dirname "$0")/../cosign.pub")"
 check "Checking for updates works with Orrery's key" \
   guest 'bootc upgrade --check' > "$out/4-right-key.log" 2>&1
 tail -3 "$out/4-right-key.log"

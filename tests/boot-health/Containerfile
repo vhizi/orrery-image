@@ -2,6 +2,8 @@
 # to its own virtual machine, and NEVER published.
 ARG BASE
 ARG START
+ARG STUCK
+ARG BROKEN
 FROM scratch AS ctx
 COPY build_files /
 COPY system_files /system_files
@@ -29,6 +31,20 @@ RUN printf '[Unit]\nBefore=greenboot-healthcheck.service orrery-boot-settle.serv
     sed -i 's/^OnActiveSec=.*/OnActiveSec=90s/' /usr/lib/systemd/system/orrery-boot-deadline.timer && \
     grep -qx 'OnActiveSec=90s' /usr/lib/systemd/system/orrery-boot-deadline.timer && \
     echo stuck > /usr/share/orrery-test
+
+# The same, with long enough before the time limit to sign in first. The network is fine and so is the desktop: only the
+# checks never get their turn.
+FROM ${STUCK} AS stuck-signed-in
+RUN sed -i 's/^OnActiveSec=.*/OnActiveSec=180s/' /usr/lib/systemd/system/orrery-boot-deadline.timer && \
+    grep -qx 'OnActiveSec=180s' /usr/lib/systemd/system/orrery-boot-deadline.timer && \
+    echo stuck-signed-in > /usr/share/orrery-test
+
+# The service that must run doesn't, and the checks wait up to 3 minutes for someone to sign in before they notice.
+FROM ${BROKEN} AS broken-signed-in
+RUN printf '#!/usr/bin/bash\nfor _ in $(seq 180); do\n  grep -qsx "TYPE=wayland" $(grep -ls "^CLASS=user" /run/systemd/sessions/*) /dev/null && sleep 60 && exit 0\n  sleep 1\ndone\n' \
+      > /usr/lib/greenboot/check/required.d/05-test-wait.sh && \
+    bash -n /usr/lib/greenboot/check/required.d/05-test-wait.sh && \
+    echo broken-signed-in > /usr/share/orrery-test
 
 # Linux itself crashes, because the first program it runs fails.
 FROM ${START} AS crash

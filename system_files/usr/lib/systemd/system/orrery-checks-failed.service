@@ -1,0 +1,10 @@
+[Unit]
+Description=Ask before restarting after a failed check, because someone is signed in
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/orrery/boot-health checks-failed
+PrivateMounts=yes

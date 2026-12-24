@@ -5,7 +5,10 @@
 #   settle          before the checks: use up one start if the boot menu doesn't, and if an update was given up on,
 #                   record which one
 #   deadline        an update that got stuck before the checks finished: restart, which uses up one start. Stuck twice in
-#                   a row: go back on the next start, whatever is left of the count. Failed checks keep the full count
+#                   a row: go back on the next start, whatever is left of the count. Failed checks keep the full count.
+#                   Once someone has signed in it never restarts: it counts this start as failed, and offers a restart
+#   signed-in       fails if nobody is signed in to a desktop
+#   checks-failed   a check failed while someone was signed in: stop greenboot before it restarts, then the same offer
 #   announce        early in the start after a stuck one: say on the start-up screen what's happening
 #   tidy            after the checks: if greenboot gave up with no update to undo, clear the used-up count
 #   rejected        record the running version as rejected (called when its last start failed)
@@ -21,6 +24,11 @@ log=$store/rejected.jsonl # one line for each rejected update, for the flight re
 # The update that got stuck on the last start, and how often in a row. Beside the boot settings, because an update can
 # get stuck before anything else is available. The boot menu never reads it.
 stuck_note=/boot/orrery-stuck
+
+# Only there when this start counts as failed but someone is signed in, so it's still running.
+failed_start=/run/orrery-start-failed
+# Only there when it failed because of a check. The checks don't run again, so this start can't come good any more.
+failed_checks=/run/orrery-checks-failed
 
 get() { grub2-editenv "$env_file" list 2>/dev/null | sed -n "s/^$1=//p"; }
 # These services have their own view of the mounts, so this never leaves /boot writable for anything else.
@@ -64,6 +72,68 @@ on_screen() {
   if timeout 5 plymouth display-message --text="$text" 2>/dev/null; then echo "On screen: $text"; else echo "No start-up screen to show: $text"; fi
 }
 forget_stuck() { if [[ -e $stuck_note ]]; then boot_writable; rm -f "$stuck_note"; fi; }
+# Prints who is signed in to a desktop, as a user number. Fails if nobody is; the sign-in screen itself doesn't count.
+# Read from logind's own files rather than by asking it, because in a stuck start it may never answer.
+session() {
+  local file found=
+  for file in /run/systemd/sessions/*; do
+    [[ -f $file ]] && grep -q '^CLASS=user' "$file" && grep -qxE 'TYPE=(wayland|x11)' "$file" || continue
+    if grep -qx 'STATE=closing' "$file"; then continue; fi
+    found=$(sed -n 's/^UID=//p' "$file")
+    if grep -qx 'ACTIVE=1' "$file"; then break; fi
+  done
+  [[ -n $found ]] && echo "$found"
+}
+as_user() {
+  local uid=$1; shift
+  setpriv --reuid="$uid" --regid="$(id -g "$uid")" --init-groups env "HOME=$(getent passwd "$uid" | cut -d: -f6)" \
+    "XDG_RUNTIME_DIR=/run/user/$uid" "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus" "$@"
+}
+checks_ran() { case $(systemctl show -P ActiveState greenboot-healthcheck.service) in active | failed) ;; *) return 1 ;; esac; }
+finished() { [[ ! -e $failed_checks ]] && checks_ran; } # it has finished after all, one way or the other
+rollback_queued() { [[ $(bootc status --json | jq -r '.status.rollbackQueued') == true ]]; }
+note_stuck() { { echo "$1 $2" > "$stuck_note.new" && mv "$stuck_note.new" "$stuck_note"; } || echo "Couldn't note that this start got stuck" >&2; }
+# No starts left: that's what makes the next start go back. Where the menu can't, switch versions from here.
+no_starts_left() { grub2-editenv "$env_file" set boot_counter=0 boot_success=0 || echo "Couldn't end the count early, so it keeps its other tries" >&2; }
+switch_back() {
+  if ! menu_cant_count || rollback_queued; then return; fi
+  echo "A new update never finished starting. Going back to the version before."
+  bootc rollback || echo "Going back failed" >&2 # the next start tries again
+}
+# offer_restart update   Tell whoever is signed in, and restart only if they press the button. Keeps watching afterwards,
+# in case the start finishes after all: then it wasn't a failed start.
+offer_restart() {
+  local uid pid ticks shown='' choice=/run/orrery-restart-choice
+  while ! finished; do
+    if [[ -n $shown ]] || ! uid=$(session); then sleep 30; continue; fi
+    as_user "$uid" notify-send --app-name=Orrery --icon=system-software-update --expire-time=0 --action=restart=Restart \
+      "This update didn't start properly." "Restart to go back to the last good version." > "$choice" &
+    pid=$! ticks=0
+    while kill -0 "$pid" 2>/dev/null; do
+      sleep 1
+      ticks=$((ticks + 1))
+      if ((ticks % 30 == 0)) && finished; then kill -INT "$pid" 2>/dev/null || true; break; fi # this takes it off the screen
+    done
+    if ! wait "$pid"; then sleep 5; continue; fi # the desktop wasn't ready, or they signed out
+    shown=yes
+    grep -qx restart "$choice" || continue
+    echo "Restart chosen, so the next start goes back."
+    boot_writable || true
+    no_starts_left
+    note_stuck "$1" 2
+    if [[ -e $failed_checks ]]; then reject "$1" "$(why_failed)" || true; fi
+    switch_back
+    # KDE's own restart lets apps save first.
+    as_user "$uid" busctl --user call org.kde.Shutdown /Shutdown org.kde.Shutdown logoutAndReboot || systemctl reboot
+  done
+  if [[ $(systemctl show -P ActiveState greenboot-healthcheck.service) == active ]]; then
+    echo "The start finished after all, so it doesn't count as failed."
+    rm -f "$failed_start"
+    forget_stuck
+    if menu_cant_count && rollback_queued; then bootc rollback; fi # undoes the switch
+  fi
+}
+why_failed() { cat /run/orrery-failed-check 2>/dev/null || echo 'A start-up check failed.'; }
 digests() { bootc status --json | jq -r "$1 | .image.imageDigest // empty"; }
 
 # known digest   True only if the log definitely lists this digest. Lines that can't be read are skipped and mentioned.
@@ -148,30 +218,60 @@ case ${1:-} in
     [[ -n $next ]] || exit 0
     booted=$(digests '.status.booted // {}') || booted=
     [[ -z $booted || $booted == "$next" ]] || exit 0 # already back on the version before
-    case $(systemctl show -P ActiveState greenboot-healthcheck.service) in active | failed) exit 0 ;; esac
+    if [[ -e $failed_checks ]] || checks_ran; then exit 0; fi
     count
     boot_writable || true
     times=1
     if [[ $(cat "$stuck_note" 2>/dev/null) == "$next 1" ]]; then
       times=2
-      # No starts left: that's what makes the next start go back.
-      grub2-editenv "$env_file" set boot_counter=0 boot_success=0 || echo "Couldn't end the count early, so it keeps its other tries" >&2
+      no_starts_left
     fi
     left=$(get boot_counter)
     if [[ -n $left && $left -le 0 ]]; then times=2; fi
     # Without the note the update only keeps its full count, as before.
-    { echo "$next $times" > "$stuck_note.new" && mv "$stuck_note.new" "$stuck_note"; } || echo "Couldn't note that this start got stuck" >&2
-    on_screen "$times"
-    if [[ -n $left && $left -le 0 ]] && menu_cant_count; then
-      echo "A new update never finished starting. Going back to the version before."
-      # If this fails, the next start tries again.
-      bootc rollback || echo "Going back failed" >&2
+    note_stuck "$next" "$times"
+    if ! session > /dev/null; then
+      on_screen "$times"
+      sleep 10 # long enough to read the message
     fi
+    # Looked at again, because someone may have signed in during those seconds.
+    if session > /dev/null; then
+      echo "Someone is signed in, so not restarting. This start counts as failed."
+      touch "$failed_start"
+      if ((times == 2)); then switch_back; fi
+      offer_restart "$next"
+      exit 0
+    fi
+    if ((times == 2)); then switch_back; fi
     echo "A new update didn't finish starting in time. Restarting."
-    sleep 10 # long enough to read the message
     timeout 5 journalctl --sync || true
     sync
     systemctl --force reboot
+    ;;
+  signed-in) session > /dev/null ;;
+  checks-failed)
+    # greenboot is waiting in our red.d script, and would restart as soon as that ended. Nothing here may stop halfway,
+    # because then nobody would be told.
+    set +e
+    touch "$failed_checks"
+    echo "A check failed, but someone is signed in, so not restarting."
+    boot_writable
+    next=$(get greenboot_next_deployment_id)
+    offer=
+    if [[ -z $next ]]; then
+      echo "There's no update to undo, so there's nothing to offer."
+    elif [[ ! -e $failed_start ]]; then # if it's there, this start was already late, and they've been asked
+      offer=yes
+      forget_stuck
+      touch "$failed_start"
+      grub2-editenv "$env_file" set boot_success=0
+      left=$(get boot_counter)
+      if [[ -z $left ]]; then grub2-editenv "$env_file" set "boot_counter=$starts"; fi
+      if [[ -n $left && $left -le 0 ]]; then note_stuck "$next" 2; switch_back; fi
+    fi
+    systemctl stop greenboot-healthcheck.service
+    if [[ -n $offer ]]; then offer_restart "$next"; fi
+    exit 0
     ;;
   announce)
     { read -r update times < "$stuck_note"; } 2>/dev/null || exit 0
@@ -179,8 +279,8 @@ case ${1:-} in
     on_screen "$times"
     ;;
   tidy)
-    # The checks ran, so this start wasn't stuck.
-    forget_stuck || true
+    # The checks ran, so this start wasn't stuck. Unless it was: this also runs when a stuck start is shut down.
+    if [[ ! -e $failed_start ]]; then forget_stuck || true; fi
     left=$(get boot_counter)
     [[ -z $(get greenboot_next_deployment_id) && $left =~ ^-?[0-9]+$ && $left -le 0 ]] || exit 0
     boot_writable
@@ -190,11 +290,15 @@ case ${1:-} in
   rejected)
     left=$(get boot_counter)
     [[ -n $(get greenboot_next_deployment_id) && -n $left && $left -le 0 ]] || exit 0
-    reject "$(digests '.status.booted // {}')" "$(cat /run/orrery-failed-check 2>/dev/null || echo 'A start-up check failed.')"
+    reject "$(digests '.status.booted // {}')" "$(why_failed)"
     ;;
   update-allowed)
     # systemd takes any failure here as "skip the update". So only a definite match may fail, and every problem along
     # the way must allow it: a machine that wrongly stops updating is worse than one that tries a bad update again.
+    if [[ -e $failed_start ]]; then
+      echo "This version didn't start properly. Installing another now would remove the last good one, so not until it has restarted."
+      exit 1
+    fi
     [[ -s $log ]] || exit 0
     image=$(bootc status --json | jq -r '.spec.image.image // empty') || image=
     offered=
