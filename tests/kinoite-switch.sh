@@ -225,6 +225,15 @@ if [[ $tag == bespoke* ]]; then
   check "mcelog is off" guest '! systemctl is-active -q mcelog.service && ! systemctl is-enabled -q mcelog.service'
   check "rasdaemon is recording hardware errors" \
     guest 'systemctl is-active rasdaemon.service && ls /var/lib/rasdaemon/ras-mc_event.db'
+  # It sometimes gave up quietly at start-up. Start it from nothing 20 times, as a restart of the machine would.
+  check "And it starts properly 20 times out of 20" guest 'd=/sys/kernel/tracing/instances/rasdaemon
+    for n in $(seq 20); do
+      systemctl stop rasdaemon.service; systemctl reset-failed rasdaemon.service 2>/dev/null
+      for _ in 1 2 3 4 5; do rmdir $d && break; sleep 0.2; done
+      if [ -e $d ]; then echo "start $n: the folder could not be removed"; exit 1; fi
+      systemctl start rasdaemon.service; sleep 0.5
+      systemctl is-active -q rasdaemon.service || { echo "start $n: it gave up"; exit 1; }
+    done'
 fi
 check "The compression service ran without errors" ran_ok orrery-compress-disk.service
 disk=$(guest findmnt -no FSTYPE /var)
