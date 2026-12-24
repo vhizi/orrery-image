@@ -31,8 +31,8 @@ cursors() { # cursors theme cursor-theme size
   guest 'pkill -u tester -f cursors.qml'; sleep 1
 }
 edges() { # edges theme cursor-theme : a real window's edges and corners
-  user kcalc; sleep 5
-  as_user "sh -c 'echo \"for (const w of workspace.windowList()) if (w.resourceClass.toString().includes(\\\"kcalc\\\")) w.frameGeometry = {x: 600, y: 200, width: 800, height: 600};\" > /tmp/orrery-place.js'"
+  user dolphin; sleep 8
+  as_user "sh -c 'echo \"for (const w of workspace.windowList()) if (w.resourceClass.toString().includes(\\\"dolphin\\\")) w.frameGeometry = {x: 600, y: 200, width: 800, height: 600};\" > /tmp/orrery-place.js'"
   as_user busctl --user call org.kde.KWin /Scripting org.kde.kwin.Scripting loadScript ss /tmp/orrery-place.js "place-$1" > /dev/null
   as_user busctl --user call org.kde.KWin /Scripting org.kde.kwin.Scripting start > /dev/null; sleep 2; bare
   check "$1: left edge" at "$1-edge-left" "$2" ew-resize 24 598 500
@@ -40,7 +40,7 @@ edges() { # edges theme cursor-theme : a real window's edges and corners
   check "$1: bottom edge" at "$1-edge-bottom" "$2" ns-resize 24 1000 802
   check "$1: bottom right corner" at "$1-corner-br" "$2" nwse-resize 24 1402 802
   check "$1: bottom left corner" at "$1-corner-bl" "$2" nesw-resize 24 598 802
-  guest 'pkill -u tester kcalc'
+  guest 'pkill -u tester dolphin'
 }
 now() { echo $(( ($(stat -c %s "$out/heard.wav") - 44) / 4 )); }
 heard() { # heard label set sound command... : runs the command and checks what came out of the speakers
@@ -60,6 +60,11 @@ truncate -s 64M "$out/../stick.raw"
 booted
 # The virtual screen normally draws the pointer by itself, where a photo can't see it. For this test KDE draws it.
 guest 'mkdir -p /etc/systemd/user/plasma-kwin_wayland.service.d; printf "[Service]\nEnvironment=KWIN_FORCE_SW_CURSOR=1\n" > /etc/systemd/user/plasma-kwin_wayland.service.d/test.conf'
+# KDE only plays its plug-in sound for ports that say they're removable, and virtual ones don't. So this drive says so. The
+# rule that does it isn't allowed under SELinux, which is off for this test only.
+guest 'setenforce 0; echo removable > /etc/orrery-test-removable
+  echo "ACTION==\"add\", SUBSYSTEM==\"usb\", ENV{DEVTYPE}==\"usb_device\", ATTR{idVendor}==\"46f4\", RUN+=\"/usr/bin/nsenter -t 1 -m /usr/bin/mount --bind /etc/orrery-test-removable /sys%p/removable\"" > /etc/udev/rules.d/99-test.rules
+  udevadm control --reload'
 prepare; enter
 guest 'grep -A3 -E "^\[Event/(messageWarning|deviceAdded|deviceRemoved|notification)\]" /usr/share/knotifications6/plasma_workspace.notifyrc' > "$out/events.txt"
 # Something has to keep the sound output running, or its first moments are lost and the recording has gaps.
@@ -72,6 +77,10 @@ all() { # all theme cursor-theme set
 all calm OrreryCalmCompanion orrery-soft-pads
 switch_to riso
 echo "--- Riso print, without signing out ---"
+from=$(now); as_user notify-send -h string:sound-name:message-new-instant Hello; sleep 5
+echo "note: after the switch KDE plays: $(python3 "$here/sound-check.py" "$out/heard.wav" "$(bc <<< "scale=2; $from/44100")" "$(bc <<< "scale=2; $(now)/44100")" "$theirs/sounds" orrery-paper-and-print message-new-instant 2>&1)"
+# KDE doesn't change the sound set with the theme. Task 09 will, this way.
+as_user kwriteconfig6 --notify --file kdeglobals --group Sounds --key Theme orrery-paper-and-print; sleep 2
 all riso OrreryRisoPrint orrery-paper-and-print
 as_user kwriteconfig6 --file kcminputrc --group Mouse --key cursorSize 48
 as_user busctl --user emit /KGlobalSettings org.kde.KGlobalSettings notifyChange ii 5 0; sleep 3

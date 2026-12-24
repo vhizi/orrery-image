@@ -63,7 +63,7 @@ FocusScope {
         width: Math.min(implicitWidth, 900 * block.u)
         elide: Text.ElideRight
         text: kscreenlocker_userName
-        font { weight: Font.Medium; pixelSize: Math.round(26 * block.u) }
+        font { weight: ui.medium; pixelSize: Math.round(26 * block.u) }
     }
 
     RectangularShadow { // the glow round the box, in themes that glow

@@ -49,6 +49,8 @@ Item {
 
     readonly property string displayFont: font(theme.display_font)
     readonly property string bodyFont: font(theme.body_font)
+    // These two have no medium weight. Asking for it gives a different style instead: Space Mono comes out in italics.
+    readonly property int medium: ["Space Mono", "Share Tech Mono"].includes(bodyFont) ? Font.Normal : Font.Medium
 
     function handleMessage(msg) {
         if (!msg) {
@@ -308,7 +310,7 @@ Item {
                 signal chosen()
                 color: activeFocus || area.containsMouse ? ui.theme.text : ui.theme.dim_text
                 font.pixelSize: Math.round(20 * ui.u)
-                font.weight: Font.Medium
+                font.weight: ui.medium
                 font.underline: activeFocus
                 activeFocusOnTab: true
                 Accessible.role: Accessible.Button

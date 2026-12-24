@@ -138,6 +138,9 @@ ffmpeg with libvorbis). Nine sound sets, one per Juno shell family, all synthesi
 borrowed. Each is a freedesktop sound theme, `orrery-<set>`, installed to `/usr/share/sounds/` by `install-kde.sh` and
 chosen by each look-and-feel package (`[Sounds] Theme`).
 
+**KDE 6.8 ignores that line.** It never takes a sound set from a theme. Calm companion's is Orrery's default, set in
+`system_files/usr/share/orrery/xdg/kdeglobals`. The others need the theme switcher (task 09) to write it.
+
 | Set | Themes | Character |
 |---|---|---|
 | Soft pads | Calm companion | Warm detuned pads in a large soft room |

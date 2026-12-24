@@ -1,2 +1,6 @@
 [KDE]
 LookAndFeelPackage=org.orrery.calm.desktop
+
+# KDE doesn't take a sound set from a theme, so the default theme's is named here.
+[Sounds]
+Theme=orrery-soft-pads
