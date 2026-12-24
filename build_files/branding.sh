@@ -1,5 +1,5 @@
 #!/bin/bash
-# Orrery's look. The files come from branding/ (see its README). So far: the start-up screen.
+# Orrery's look. The files come from branding/ (see its README).
 set -ouex pipefail
 
 # Plymouth draws the start-up screen. Its "script" add-on isn't in the base; "label" draws the text.
@@ -31,6 +31,22 @@ for font in Manrope 'IBM Plex Mono' 'JetBrains Mono' Sora Outfit 'Space Grotesk'
 done
 chmod -R u=rwX,go=rX /usr/share/plasma/look-and-feel/org.orrery.* /usr/share/wallpapers/Orrery* /usr/share/color-schemes/Orrery*
 [[ $(find /usr/share/plasma/look-and-feel -maxdepth 1 -name 'org.orrery.*.desktop' | wc -l) == 14 ]]
+
+# Orrery's icon, for the About page and Orrery's own apps, and the sign-in screen's background.
+install -Dm644 /ctx/branding/logo/orrery-icon.svg /usr/share/icons/hicolor/scalable/apps/orrery.svg
+for size in 16 22 24 32 48 64 128 256 512; do
+  install -Dm644 "/ctx/branding/logo/png/orrery-icon-$size.png" "/usr/share/icons/hicolor/${size}x$size/apps/orrery.png"
+done
+install -Dm644 -t /usr/share/orrery/sign-in /ctx/branding/sign-in/orrery-sign-in-3840x2160.jpg
+
+# The terminal banner, with the version the way the dated builds are named. Only an image with the start-up health check can
+# say that it goes back by itself.
+. /usr/lib/os-release
+sed "s/{version}/$VERSION_ID.$(date -u +%Y%m%d)/" /ctx/branding/terminal/motd.txt > /usr/share/orrery/motd
+if [[ ! -x /usr/libexec/orrery/boot-health ]]; then
+  sed -i "s/^  If an update won't start,.*/  If an update won't start, choose the older Orrery in the boot menu./" /usr/share/orrery/motd
+  grep -q 'boot menu' /usr/share/orrery/motd
+fi
 
 # Bazzite's Portal and announcements don't open at sign-in. This blocks the services systemd makes from their start-up files,
 # so it also covers people who already have their own copy. On images without them it does nothing.

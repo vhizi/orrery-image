@@ -293,7 +293,7 @@ def defaults(t, light):
             f'[kdeglobals][General]\nColorScheme=Orrery{slug(t)}\nfont={body},10\nmenuFont={body},10\n'
             f'toolBarFont={body},10\nsmallestReadableFont={body},8\nfixed={fixed},10\n\n'
             f'[kdeglobals][WM]\nactiveFont={body},10\n\n'
-            f'[kdeglobals][Icons]\nTheme={"breeze" if light else "breeze-dark"}\n\n'
+            f'[kdeglobals][Icons]\nTheme={"Orrery" if light else "Orrery-dark"}\n\n'
             f'[plasmarc][Theme]\nname={"default" if light else "breeze-dark"}\n\n'
             f'[ksplashrc][KSplash]\nTheme={lnf_id(t)}\n\n'
             f'[kcminputrc][Mouse]\ncursorTheme=Orrery{slug(t)}\n\n'

@@ -34,3 +34,6 @@ mkdir -p "$L/contents/lockscreen/marks" && cp "$B"/logo/themes/orrery-mark-*.svg
   for f in "$B"/kde/lockscreen-theme/*.json; do printf '"%s": ' "$(basename "$f" .json)"; cat "$f"; echo ","; done
   echo "};"
 } > "$L/contents/lockscreen/Themes.js"
+
+# Breeze's icons, with Orrery's mark on the start button in the panel's own text colour.
+cp -r "$B"/kde/icons/Orrery* "$S/icons/"

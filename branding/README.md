@@ -67,9 +67,9 @@ Orrery theme can switch KDE with it, and so a theme's splash beats any system-wi
 - Remake with `python3 source/kde.py && python3 source/kde_previews.py` (previews need PySide6). `kde.py` reads
   `source/themes.json`, a copy of `design/themes.json` from the orrery repo, and prints a contrast check for every
   colour scheme. All 14 pass: text on windows and title bars at least 7:1, dim text, links and selected text at least 4.5:1.
-- Each package sets: Orrery's colour scheme, Breeze widgets and window frames (coloured by the scheme), Breeze or Breeze
-  Dark icons and Plasma style, the theme's own splash, its wallpaper and its body font. Cursors stay `breeze_cursors`
-  until Orrery's own cursors exist (build order item 2).
+- Each package sets: Orrery's colour scheme, Breeze widgets and window frames (coloured by the scheme), Breeze's Plasma
+  style, the theme's own splash, its wallpaper, its body font and its cursors. Icons are `Orrery` or `Orrery-dark`
+  (`kde/icons/`): Breeze's, with Orrery's mark on the start button in the panel's own text colour.
 - Fonts named in the defaults must be in the image: Manrope, IBM Plex Mono, JetBrains Mono, Sora, Outfit, Space
   Grotesk, Space Mono, Inter Tight, Share Tech Mono. A missing font falls back without breaking anything.
 - The splash follows the theme because it comes after sign-in. The start-up screen and sign-in stay Calm companion.
