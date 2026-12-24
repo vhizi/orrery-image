@@ -32,7 +32,7 @@ cursors() { # cursors theme cursor-theme size
 }
 edges() { # edges theme cursor-theme : a real window's edges and corners
   user dolphin; sleep 8
-  as_user "sh -c 'echo \"for (const w of workspace.windowList()) if (w.resourceClass.toString().includes(\\\"dolphin\\\")) w.frameGeometry = {x: 600, y: 200, width: 800, height: 600};\" > /tmp/orrery-place.js'"
+  guest "echo $(base64 -w0 <<< 'for (const w of workspace.windowList()) if (String(w.resourceClass).includes("dolphin")) w.frameGeometry = {x: 600, y: 200, width: 800, height: 600};') | base64 -d > /tmp/orrery-place.js; chmod 644 /tmp/orrery-place.js"
   as_user busctl --user call org.kde.KWin /Scripting org.kde.kwin.Scripting loadScript ss /tmp/orrery-place.js "place-$1" > /dev/null
   as_user busctl --user call org.kde.KWin /Scripting org.kde.kwin.Scripting start > /dev/null; sleep 2; bare
   check "$1: left edge" at "$1-edge-left" "$2" ew-resize 24 598 500
