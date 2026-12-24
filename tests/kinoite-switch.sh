@@ -234,6 +234,18 @@ if [[ $tag == bespoke* ]]; then
       systemctl start rasdaemon.service; sleep 0.5
       systemctl is-active -q rasdaemon.service || { echo "start $n: it gave up"; exit 1; }
     done'
+  check "Its folder is there, with recording of processor, memory and disk errors switched on" guest 'cd /sys/kernel/tracing/instances/rasdaemon &&
+    for e in mce/mce_record ras/mc_event block/block_rq_error; do echo "$e: $(cat events/$e/enable)"; [ "$(cat events/$e/enable)" = 1 ] || exit 1; done'
+  # Cause a real error, and find it in the records: a pretend disk, kept in a file that has run out of room, can't be written to.
+  guest 'mkdir -p /run/tiny && mount -t tmpfs -o size=1M tmpfs /run/tiny && truncate -s 16M /run/tiny/disk && disk=$(losetup -f --show /run/tiny/disk)
+    lsblk -dno MAJ:MIN $disk | xargs > /run/pretend-disk
+    dd if=/dev/urandom of=$disk bs=64k count=64 oflag=direct; sleep 10
+    losetup -d $disk; umount /run/tiny; journalctl -b -k --no-pager -q | grep "I/O error\|space allocation" | tail -3' > "$out/3-orrery-disk-error.txt" 2>&1 || true
+  guest cat /var/lib/rasdaemon/ras-mc_event.db > "$work/errors.db" || true
+  recorded=$(python3 -c 'import sqlite3, sys
+for row in sqlite3.connect(sys.argv[1]).execute("select dev, error, count(*) from disk_errors where dev = ? group by dev, error", (sys.argv[2],)): print(*row)' \
+    "$work/errors.db" "$(guest cat /run/pretend-disk)" 2>&1 | tee -a "$out/3-orrery-disk-error.txt") || recorded=
+  check "A disk error caused on purpose is in its records ($recorded)" grep -qE "^7:[0-9]+ .* [1-9][0-9]*$" <<< "$recorded"
 fi
 check "The compression service ran without errors" ran_ok orrery-compress-disk.service
 disk=$(guest findmnt -no FSTYPE /var)
