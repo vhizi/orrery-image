@@ -242,10 +242,10 @@ if [[ $tag == bespoke* ]]; then
     dd if=/dev/urandom of=$disk bs=64k count=64 oflag=direct; sleep 10
     losetup -d $disk; umount /run/tiny; journalctl -b -k --no-pager -q | grep "I/O error\|space allocation" | tail -3' > "$out/3-orrery-disk-error.txt" 2>&1 || true
   guest cat /var/lib/rasdaemon/ras-mc_event.db > "$work/errors.db" || true
-  recorded=$(python3 -c 'import sqlite3, sys
-for row in sqlite3.connect(sys.argv[1]).execute("select dev, error, count(*) from disk_errors where dev = ? group by dev, error", (sys.argv[2],)): print(*row)' \
-    "$work/errors.db" "$(guest cat /run/pretend-disk)" 2>&1 | tee -a "$out/3-orrery-disk-error.txt") || recorded=
-  check "A disk error caused on purpose is in its records ($recorded)" grep -qE "^7:[0-9]+ .* [1-9][0-9]*$" <<< "$recorded"
+  found=yes
+  recorded=$(python3 "$(dirname "$0")/disk-errors.py" "$work/errors.db" "$(guest cat /run/pretend-disk)" 2>&1) || found=no
+  echo "$recorded" >> "$out/3-orrery-disk-error.txt"
+  check "A disk error caused on purpose is in its records ($(tail -1 <<< "$recorded"))" is "$found" yes
 fi
 check "The compression service ran without errors" ran_ok orrery-compress-disk.service
 disk=$(guest findmnt -no FSTYPE /var)
