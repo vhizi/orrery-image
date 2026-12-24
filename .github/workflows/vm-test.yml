@@ -71,12 +71,17 @@ jobs:
     needs: test
     runs-on: ubuntu-24.04
     permissions:
+      contents: read
       packages: write
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
       - name: Tag the tested image
+        id: tag
         env:
-          IMAGE: docker://ghcr.io/vhizi/orrery
+          IMAGE: ghcr.io/vhizi/orrery
           DIGEST: ${{ inputs.digest }}
           KNOWN_GOOD: ${{ inputs.known_good_tag }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -84,6 +89,30 @@ jobs:
           set -euo pipefail
           skopeo login ghcr.io --username "${{ github.actor }}" --password-stdin <<< "$TOKEN"
           # The same digest keeps the same signature, so nothing needs signing again.
-          skopeo copy --preserve-digests "$IMAGE@$DIGEST" "$IMAGE:$KNOWN_GOOD"
-          [[ $(skopeo inspect --format '{{.Digest}}' "$IMAGE:$KNOWN_GOOD") == "$DIGEST" ]]
-          echo "$KNOWN_GOOD is now $DIGEST"
+          skopeo copy --retry-times 3 --preserve-digests "docker://$IMAGE@$DIGEST" "docker://$IMAGE:$KNOWN_GOOD"
+          result=0
+          tests/confirm-tag.sh "$IMAGE:$KNOWN_GOOD" "$DIGEST" || result=$?
+          case $result in
+            0) echo "$KNOWN_GOOD is now $DIGEST" ;;
+            2) echo "::notice::The tag was written, but GitHub didn't answer when it was read back. Checking its signature instead." ;;
+            *) exit 1 ;;
+          esac
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+
+      # Only when the registry didn't answer above: ask in another way, which also checks the signature.
+      - name: Get cosign
+        if: steps.tag.outputs.result == '2'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: 'v3.1.5'
+
+      - name: Check the tag's signed digest
+        if: steps.tag.outputs.result == '2'
+        env:
+          TAG: ghcr.io/vhizi/orrery:${{ inputs.known_good_tag }}
+          DIGEST: ${{ inputs.digest }}
+        run: |
+          set -euo pipefail
+          signed=$(cosign verify --key cosign.pub "$TAG" | jq -r '.[0].critical.image."docker-manifest-digest"')
+          echo "$TAG is signed, and is $signed"
+          [[ $signed == "$DIGEST" ]]
