@@ -212,6 +212,17 @@ check "The automatic update timer is running ($timer)" guest "systemctl is-activ
 guest 'systemctl list-timers --all --no-pager; journalctl --no-pager -u bazzite-hardware-setup -u greenboot-healthcheck' \
   > "$out/3-orrery-services.txt" 2>&1 || true
 say "Failed services: $(guest 'systemctl --failed --plain --no-legend' | awk '{print $1}' | xargs)"
+check "The compression service ran without errors" ran_ok orrery-compress-disk.service
+disk=$(guest findmnt -no FSTYPE /var)
+say "$(guest journalctl -b -u orrery-compress-disk -o cat --no-pager -q -t compress-disk | tail -1)"
+if [[ $disk == btrfs ]]; then
+  check "Compression is on for every btrfs mount" guest 'l=$(findmnt -l -t btrfs -no TARGET,OPTIONS); echo "$l"; ! grep -qv compress= <<< "$l"'
+  # The kernel marks compressed pieces "encoded".
+  check "New files are really stored compressed" guest 'f=/var/lib/orrery-compression-test; yes Orrery | head -c 64M > $f; sync $f
+    p=$(filefrag -v $f | tail -n +4 | grep -v "extents\? found"); rm $f; [ -n "$p" ] && ! grep -qv encoded <<< "$p"'
+else
+  say "NOTE: this disk is $disk, so there's no compression to check here. The installer's test covers btrfs."
+fi
 say "Signature setting on the running system: $(field 3-orrery '.status.booted.image.image.signature | tojson')"
 
 # Sign in, to see the desktop itself.
