@@ -22,3 +22,15 @@ for d in "$B"/kde/wallpapers/Orrery*; do
   done
   cp "$B/wallpapers/$stem-1920x1080.jpg" "$S/wallpapers/$n/contents/screenshot.jpg"
 done
+
+# The lock screen: one for every theme. KDE looks for it in a "shell" package, not in the look-and-feel ones. It isn't allowed
+# to open other files, so each theme's values are put into its code here, straight from kde/lockscreen-theme/.
+L=$S/plasma/shells/org.orrery.lockscreen
+mkdir -p "$S/plasma/shells" && cp -r "$B/kde/lockscreen" "$L"
+mkdir -p "$L/contents/lockscreen/marks" && cp "$B"/logo/themes/orrery-mark-*.svg "$L/contents/lockscreen/marks/"
+{
+  echo ".pragma library"
+  echo "var all = {"
+  for f in "$B"/kde/lockscreen-theme/*.json; do printf '"%s": ' "$(basename "$f" .json)"; cat "$f"; echo ","; done
+  echo "};"
+} > "$L/contents/lockscreen/Themes.js"
