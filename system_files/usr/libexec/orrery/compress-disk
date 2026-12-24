@@ -1,0 +1,8 @@
+#!/usr/bin/bash
+# Turns on btrfs compression for the whole disk. Nothing else does: / is a composefs overlay, so its line in /etc/fstab is
+# never used, and btrfs ignores the options on every mount after the first. New installs have it in their start-up options.
+# Uses /var because it's writable. /sysroot is on the same disk, but it's read-only on purpose.
+if [[ $(findmnt -nro FSTYPE --target /var) != btrfs ]]; then echo "/var isn't btrfs, so there's nothing to do."; exit 0; fi
+options=$(findmnt -nro OPTIONS --target /var)
+if [[ $options == *compress* ]]; then echo "Compression is already set: $options"; exit 0; fi
+mount -o remount,compress=zstd:1 /var && echo "Compression is on for new files."
