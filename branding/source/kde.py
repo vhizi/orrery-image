@@ -281,6 +281,10 @@ def splash_qml(t, light, c123):
                          'p3': P3_ANGLE, 'line': line, 'glow': f'{glow:.2f}'}
 
 # ---------- 3. look-and-feel defaults ----------
+SOUND_KEYS = {'Soft pads': 'soft-pads', 'Bright arpeggios': 'bright-arpeggios', 'Relays and clicks': 'relays',
+              'Glass chimes': 'glass-chimes', 'Sonar': 'sonar', 'Pop synth': 'pop-synth', 'Paper and print': 'paper-and-print',
+              'Single tones': 'single-tones', 'Machine shop': 'machine-shop'}
+
 def defaults(t, light):
     body = first_font(t['type']['body'])
     mono_theme = 'Mono' in body or body.endswith('Mono')
@@ -292,7 +296,8 @@ def defaults(t, light):
             f'[kdeglobals][Icons]\nTheme={"breeze" if light else "breeze-dark"}\n\n'
             f'[plasmarc][Theme]\nname={"default" if light else "breeze-dark"}\n\n'
             f'[ksplashrc][KSplash]\nTheme={lnf_id(t)}\n\n'
-            f'[kcminputrc][Mouse]\ncursorTheme=breeze_cursors\n\n'
+            f'[kcminputrc][Mouse]\ncursorTheme=Orrery{slug(t)}\n\n'
+            f'[kdeglobals][Sounds]\nTheme=orrery-{SOUND_KEYS[t["sound_set"]]}\n\n'
             f'[kwinrc][org.kde.kdecoration2]\nlibrary=org.kde.breeze\ntheme=Breeze\n\n'
             f'[Wallpaper]\nImage=Orrery{slug(t)}\n')
 
@@ -317,10 +322,37 @@ def wallpaper_metadata(t):
                     },
     }, indent=2) + '\n'
 
+
+# ---------- 4. Konsole colours ----------
+def konsole(t):
+    c = t['colours']
+    bg, text, dim, acc = c['background'], c['text'], c['dim_text'], c['accents']
+    light = lum(bg) > 0.5
+    def pick(target, fallback):
+        return readable(nearest_hue(acc + [c['alert']], target, fallback), bg, 3)
+    base = {
+        0: mix(bg, text, 0.18), 1: readable(c['alert'], bg, 3), 2: pick(140, '#3DD68C' if not light else '#1E8A55'),
+        3: pick(50, '#F2C14E' if not light else '#9A6A00'), 4: pick(220, '#5B8CFF' if not light else '#2343C0'),
+        5: pick(300, '#C77DFF' if not light else '#8A2BB0'), 6: pick(185, '#4DD8E8' if not light else '#00798A'),
+        7: readable(dim, bg, 4.5),
+    }
+    s = f'[General]\nDescription=Orrery {t["name"]}\nOpacity=1\nBlur=false\n\n'
+    s += f'[Background]\nColor={kde(bg)}\n\n[BackgroundIntense]\nColor={kde(mix(bg, text, 0.05))}\n\n'
+    s += f'[BackgroundFaint]\nColor={kde(bg)}\n\n'
+    s += f'[Foreground]\nColor={kde(text)}\n\n[ForegroundIntense]\nColor={kde(readable(text, bg, 12))}\n\n'
+    s += f'[ForegroundFaint]\nColor={kde(readable(dim, bg, 4.5))}\n\n'
+    for i in range(8):
+        col = base[i]
+        s += f'[Color{i}]\nColor={kde(col)}\n\n'
+        s += f'[Color{i}Intense]\nColor={kde(mix(col, "#FFFFFF" if not light else "#000000", 0.25))}\n\n'
+        s += f'[Color{i}Faint]\nColor={kde(mix(col, bg, 0.35))}\n\n'
+    return s
+
 # ---------- write it all ----------
 def main():
-    if os.path.isdir(OUT):
-        shutil.rmtree(OUT)
+    for sub in ('color-schemes', 'look-and-feel', 'wallpapers', 'konsole'):  # lockscreen-theme/ belongs to lockscreen.py
+        if os.path.isdir(os.path.join(OUT, sub)):
+            shutil.rmtree(os.path.join(OUT, sub))
     report = []
     for t in THEMES:
         scheme, checks, light = colour_scheme(t)
@@ -344,6 +376,8 @@ def main():
                 f'</radialGradient></defs><circle cx="32" cy="32" r="32" fill="url(#g)"/></svg>\n')
         open(os.path.join(lnf, 'contents', 'splash', 'Splash.qml'), 'w').write(splash_qml(t, light, c123))
 
+        kd = os.path.join(OUT, 'konsole'); os.makedirs(kd, exist_ok=True)
+        open(os.path.join(kd, f'Orrery{slug(t)}.colorscheme'), 'w').write(konsole(t))
         wp = os.path.join(OUT, 'wallpapers', f'Orrery{slug(t)}')
         os.makedirs(os.path.join(wp, 'contents', 'images'))
         open(os.path.join(wp, 'metadata.json'), 'w').write(wallpaper_metadata(t))

@@ -22,7 +22,10 @@ name=breeze-dark
 Theme=org.orrery.calm.desktop
 
 [kcminputrc][Mouse]
-cursorTheme=breeze_cursors
+cursorTheme=OrreryCalmCompanion
+
+[kdeglobals][Sounds]
+Theme=orrery-soft-pads
 
 [kwinrc][org.kde.kdecoration2]
 library=org.kde.breeze

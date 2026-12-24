@@ -22,7 +22,10 @@ name=breeze-dark
 Theme=org.orrery.ind.desktop
 
 [kcminputrc][Mouse]
-cursorTheme=breeze_cursors
+cursorTheme=OrreryIndustrial
+
+[kdeglobals][Sounds]
+Theme=orrery-machine-shop
 
 [kwinrc][org.kde.kdecoration2]
 library=org.kde.breeze

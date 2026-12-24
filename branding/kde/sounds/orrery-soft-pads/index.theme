@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=Orrery Soft pads
+Comment=Orrery’s Soft pads sounds (Calm companion)
+Inherits=ocean,freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

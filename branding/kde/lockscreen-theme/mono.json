@@ -1,0 +1,21 @@
+{
+  "id": "mono",
+  "name": "Monolith",
+  "light": false,
+  "background": "#000000",
+  "text": "#FFFFFF",
+  "dim_text": "#8E8E8E",
+  "surface": "#0A0A0A",
+  "line": "#2A2A2A",
+  "accent": "#FFFFFF",
+  "alert": "#FF3B2F",
+  "display_font": "Inter Tight",
+  "display_weight": 800,
+  "body_font": "Inter Tight",
+  "upper_case": false,
+  "letter_spacing_em": -0.01,
+  "radius": 0,
+  "glow": 0.0,
+  "dim_wallpaper": 0.5,
+  "wallpaper": "orrery-monolith"
+}

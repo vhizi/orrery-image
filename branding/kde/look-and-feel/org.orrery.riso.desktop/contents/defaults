@@ -22,7 +22,10 @@ name=default
 Theme=org.orrery.riso.desktop
 
 [kcminputrc][Mouse]
-cursorTheme=breeze_cursors
+cursorTheme=OrreryRisoPrint
+
+[kdeglobals][Sounds]
+Theme=orrery-paper-and-print
 
 [kwinrc][org.kde.kdecoration2]
 library=org.kde.breeze

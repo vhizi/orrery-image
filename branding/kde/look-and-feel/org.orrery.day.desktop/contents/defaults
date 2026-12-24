@@ -22,7 +22,10 @@ name=default
 Theme=org.orrery.day.desktop
 
 [kcminputrc][Mouse]
-cursorTheme=breeze_cursors
+cursorTheme=OrreryTechnicolourDay
+
+[kdeglobals][Sounds]
+Theme=orrery-pop-synth
 
 [kwinrc][org.kde.kdecoration2]
 library=org.kde.breeze
