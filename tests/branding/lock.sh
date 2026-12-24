@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# The lock screen on a throwaway virtual machine: lock, wrong password, Caps Lock, right password, switch user, and nothing
+# about a running game. In Calm companion, then in Riso print without signing out.
+# Usage: tests/branding/lock.sh disk.raw key output-folder
+set -uo pipefail
+source "$(dirname "$0")/vm.sh" "$@"
+game='Secret Game Title'
+
+is_locked() { as_user busctl --user call org.freedesktop.ScreenSaver /ScreenSaver org.freedesktop.ScreenSaver GetActive | grep -q true; }
+is_open() { for _ in $(seq 10); do is_locked || return 0; sleep 1; done; return 1; }
+still_locked() { sleep 2; is_locked; }
+lock() {
+  guest 'loginctl lock-sessions'
+  for _ in $(seq 20); do is_locked && break; sleep 0.5; done
+  sleep 4
+}
+ours() { # KWin was told to use ours, and the screen locker had nothing to complain about
+  guest "tr '\0' '\n' < /proc/\$(pgrep -u tester -x kwin_wayland | head -1)/environ | grep -qx PLASMA_DEFAULT_SHELL=org.orrery.lockscreen" &&
+    ! guest 'journalctl -b --no-pager -o cat' | grep -i 'org.orrery.lockscreen' | grep -iE 'error|not (a type|installed|defined)|cannot|unavailable|binding loop|failed' 
+}
+try() { # try theme
+  shot "$1-0-desktop"
+  lock; check "$1: it locks" is_locked
+  shot "$1-1-idle"
+  # Something that arrives while it's locked mustn't show either.
+  as_user notify-send -a Steam "'$game'" "'$game is running'"; sleep 1; shot "$1-2-idle-with-a-notification"
+  monitor 'sendkey spc'; sleep 2; shot "$1-3-asking"
+  type_in wrong; sleep 0.5; shot "$1-4-typed"
+  monitor 'sendkey ret'
+  for n in 1 2 3; do sleep 1; shot "$1-5-wrong-$n"; done
+  check "$1: a wrong password doesn't open it" still_locked
+  sleep 3; monitor 'sendkey caps_lock'; sleep 1; shot "$1-6-caps-lock"; monitor 'sendkey caps_lock'; sleep 1
+  type_in "$password"; monitor 'sendkey ret'
+  check "$1: the right password opens it" is_open
+  sleep 2; shot "$1-7-open-again"
+  # Typing the password straight away has to work too: the first key both wakes it and counts.
+  lock; type_in "$password"; monitor 'sendkey ret'
+  check "$1: the password works without waking it first" is_open
+  check "$1: it's Orrery's lock screen, without errors" ours
+}
+
+prepare; enter
+# A stand-in for a game: a full-screen window and a media player, both with the game's name.
+ssh -i "$key" -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1 'cat > /usr/local/bin/pretend-player; chmod 755 /usr/local/bin/pretend-player' <<PLAYER
+#!/usr/bin/python3
+from gi.repository import Gio, GLib
+xml = '<node>' + ''.join(f'<interface name="org.mpris.MediaPlayer2{i}">' + ''.join(f'<property name="{n}" type="{t}" access="read"/>' for n, t in p) + '</interface>' for i, p in (
+    ('', (('Identity', 's'), ('CanQuit', 'b'), ('CanRaise', 'b'), ('HasTrackList', 'b'))),
+    ('.Player', (('PlaybackStatus', 's'), ('Metadata', 'a{sv}'), ('CanControl', 'b'), ('CanPlay', 'b'), ('CanPause', 'b'), ('CanGoNext', 'b'), ('CanGoPrevious', 'b'))))) + '</node>'
+values = {'Identity': GLib.Variant('s', '$game'), 'PlaybackStatus': GLib.Variant('s', 'Playing'),
+          'Metadata': GLib.Variant('a{sv}', {'xesam:title': GLib.Variant('s', '$game'), 'mpris:trackid': GLib.Variant('o', '/game')})}
+def got(bus, name):
+    for i in Gio.DBusNodeInfo.new_for_xml(xml).interfaces:
+        bus.register_object('/org/mpris/MediaPlayer2', i, None, lambda c, s, p, i, n: values.get(n, GLib.Variant('b', n in ('CanControl', 'CanPlay', 'CanPause'))), None)
+Gio.bus_own_name(Gio.BusType.SESSION, 'org.mpris.MediaPlayer2.game', 0, got, None, None)
+GLib.MainLoop().run()
+PLAYER
+user pretend-player
+user kdialog --title "'$game'" --msgbox "'$game'"; sleep 4
+as_user busctl --user get-property org.mpris.MediaPlayer2.game /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player PlaybackStatus
+
+try calm
+# Switch user, by clicking it, then coming back.
+lock; monitor 'sendkey spc'; sleep 2; point 884 1024; sleep 1; shot calm-8-pointing-at-switch-user
+point 884 1024 click; sleep 8; shot calm-9-switched
+check "Switch user shows the sign-in screen" guest 'grep -qs "^CLASS=greeter" /run/systemd/sessions/*'
+type_in "$password"; monitor 'sendkey ret'; sleep 12; shot calm-10-back
+check "signing in there comes back to the same session" [ "$(guest 'pgrep -c -u tester -x plasmashell')" = 1 ]
+is_locked && { echo "note: it's still locked after coming back"; monitor 'sendkey spc'; sleep 1; type_in "$password"; monitor 'sendkey ret'; sleep 3; }
+
+# What it costs while it's locked and nobody's there.
+lock; sleep 5
+guest 'p=$(pgrep -u tester -f kscreenlocker_greet | head -1); a=$(awk "{print \$14+\$15}" /proc/$p/stat); sleep 20; b=$(awk "{print \$14+\$15}" /proc/$p/stat)
+  echo "measured: locked, it used $(( (b-a)*100/(20*$(getconf CLK_TCK)) ))% of one core over 20 seconds, and $(awk "/VmRSS/{print int(\$2/1024)}" /proc/$p/status) MB"'
+type_in "$password"; monitor 'sendkey ret'; sleep 3
+
+as_user plasma-apply-lookandfeel -a org.orrery.riso.desktop > /dev/null 2>&1; sleep 10
+try riso
+guest 'journalctl -b --no-pager -o cat | grep -iE "kscreenlocker|lockscreen" | sort | uniq -c | sort -rn | head -40' | tee "$out/log.txt"
+exit "$failed"
