@@ -154,3 +154,18 @@ chosen by each look-and-feel package (`[Sounds] Theme`).
 - Preview: `preview/sounds/<set>.oga` plays every event in the order above.
 - Not done yet: the Deep space start-up score, Juno's own three-note motif (comes at the naming moment), and the
   in-game rule that only Juno and Interrupts make sound while a game runs.
+
+## The Deep space boot score (`kde/sounds/orrery-deep-space/`)
+Added 24 December 2026 by the project lead. Remake with `python3 source/bootscore.py`. The boot's own score, the same
+in every theme, made from scratch: a low pipe-organ swell, dry woody clock ticks, organ notes for the nine areas in a
+large, slightly dulled room, and an open chord leaning hopeful as the map opens.
+- It ships as **cues**, because the start-up changes every time (how many checks, which areas have something waiting).
+  `cues.json` says when each plays: swell when audio comes up, a tick per check, the orbit chime, the waiting loop
+  (first run only, seamless), the flash chord after one silent beat, one tone per area in the light-up order (fuller
+  where something is waiting), and the unfold.
+- The nine area notes are C major pentatonic, so any order sounds resolved. Each area keeps its note for later: gliding
+  into it plays its quiet tone very softly.
+- Previews of a whole start-up: `preview/sounds/deep-space-quiet.oga` (nothing new) and
+  `deep-space-friend-and-deal.oga` (Comms and Store waiting).
+- Release 1 boots straight to Classic, where boot audio is off by default (Classic rule). The score is for the Orrery
+  layout and for anyone who switches it on.

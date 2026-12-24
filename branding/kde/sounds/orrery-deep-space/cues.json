@@ -1,0 +1,45 @@
+{
+  "about": "Deep space boot score. The player starts it when the audio system is up and times each cue to the screen.",
+  "cues": [
+    {
+      "cue": "swell.oga",
+      "when": "audio comes up, under the mark"
+    },
+    {
+      "cue": "tick.oga",
+      "when": "each system check as it passes"
+    },
+    {
+      "cue": "orbit.oga",
+      "when": "the planets start orbiting"
+    },
+    {
+      "cue": "waiting-loop.oga",
+      "when": "while \"Boot the Ninefold\" waits (first run only); loops seamlessly; fade in 2 s, out 0.3 s"
+    },
+    {
+      "cue": "flash.oga",
+      "when": "the flash of all nine, after one silent beat on the black"
+    },
+    {
+      "cue": "area-<id>-waiting.oga / area-<id>-quiet.oga",
+      "when": "each area as it lights, in the light-up order; waiting = something new there"
+    },
+    {
+      "cue": "unfold.oga",
+      "when": "the grid opens into the map"
+    }
+  ],
+  "areas": {
+    "now": 261.63,
+    "library": 293.66,
+    "store": 329.63,
+    "systems": 392.0,
+    "assistant": 440.0,
+    "history": 523.25,
+    "captures": 587.33,
+    "comms": 659.25,
+    "media": 783.99
+  },
+  "later": "Each area keeps its note: gliding into an area plays its quiet tone very softly. Juno's own motif comes at naming."
+}
