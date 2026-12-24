@@ -139,11 +139,11 @@ chosen by each look-and-feel package (`[Sounds] Theme`).
 | Bright arpeggios | Spectrum holo, Spectrum holo classic | Bright plucked arpeggios with a ping-pong echo |
 | Relays and clicks | Tactical bridge, Colour-coded bridge | Relay clicks and short square beeps, dry |
 | Glass chimes | Aurora glass | Bell-like glass with long shimmering decay |
-| Sonar | Abyssal, Reef | Pings with a slight pitch fall and deep echoes |
+| Sonar | Abyssal, Reef | Soft, dark underwater pings with a gentle echo |
 | Pop synth | Technicolour day, Technicolour night | Punchy filtered synth plucks |
 | Paper and print | Riso print | Pencil taps and a brush of paper |
 | Single tones | Monolith, Spectrum monolith | One pure tone per event (two for warnings and errors) |
-| Machine shop | Industrial | Struck metal with a hiss of air |
+| Machine shop | Industrial | Tuned steel bars struck with a soft mallet, a breath of air |
 
 - **Events** (the same gesture in every set, so a sound means the same thing in any theme): notification, warning,
   error, complete, device plugged in and out, sign-in, plus Orrery's own: `orrery-juno` (Juno speaks up),

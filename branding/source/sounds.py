@@ -93,10 +93,12 @@ def v_glass(f, d, v):
     return x * env(len(t), 0.003, 0, 0.5) * v * 0.6
 
 def v_sonar(f, d, v):
-    t = t_(1.2)
-    sweep = f * (1 + 0.06 * np.exp(-t * 18))
-    x = np.sin(2 * np.pi * np.cumsum(sweep) / SR) * np.exp(-t * 4.5)
-    return lp(x, 3000) * v
+    """A soft underwater ping: gentle attack, a small pitch settle, dark and round."""
+    t = t_(1.4)
+    sweep = f * (1 + 0.015 * np.exp(-t * 12))
+    ph = 2 * np.pi * np.cumsum(sweep) / SR
+    x = np.sin(ph) + 0.12 * np.sin(2 * ph)
+    return lp(x, 1600) * env(len(t), 0.012, 0, 3.2) * v * 0.8
 
 def v_pop(f, d, v):
     t = t_(d + 0.12)
@@ -121,11 +123,12 @@ def v_tone(f, d, v):
     return np.sin(2 * np.pi * f * t) * env(len(t), 0.006, 0, 3.2) * v * 0.8
 
 def v_machine(f, d, v):
-    t = t_(0.7)
-    modes = [(1, 1, 9), (2.32, 0.6, 12), (4.25, 0.4, 16), (6.63, 0.3, 22)]  # struck metal plate
+    """A tuned steel bar struck with a soft mallet, and a breath of air: workshop, not alarm."""
+    t = t_(0.9)
+    modes = [(1, 1, 5), (2.0, 0.35, 8), (3.01, 0.18, 12), (4.2, 0.06, 18)]  # nearly harmonic, so it sounds tuned
     x = sum(a * np.sin(2 * np.pi * f * r * t) * np.exp(-t * k) for r, a, k in modes)
-    hiss = hp(rng.standard_normal(len(t)), 3000) * np.exp(-t * 30) * 0.25
-    return (x + hiss) * env(len(t), 0.001, 0, 1) * v * 0.6
+    air = bp(rng.standard_normal(len(t)), 2500, 7000) * np.exp(-t * 45) * 0.06
+    return lp(x + air, 5000) * env(len(t), 0.004, 0, 1) * v * 0.6
 
 # ---------- the sets ----------
 # root: Hz of note 0; voice; space: reverb size and mix; delay: ping-pong (secs, feedback, mix) or None
@@ -134,11 +137,11 @@ SETS = {
     'bright-arpeggios': dict(name='Bright arpeggios', voice=v_arp,     root=523.3, rev=(1.0, 0.2),  dly=(0.11, 0.45, 0.4), themes='Spectrum holo, Spectrum holo classic'),
     'relays':           dict(name='Relays and clicks', voice=v_relay,  root=880.0, rev=(0.4, 0.12), dly=None,              themes='Tactical bridge, Colour-coded bridge'),
     'glass-chimes':     dict(name='Glass chimes',     voice=v_glass,   root=659.3, rev=(2.6, 0.35), dly=(0.18, 0.3, 0.2),  themes='Aurora glass'),
-    'sonar':            dict(name='Sonar',            voice=v_sonar,   root=740.0, rev=(1.8, 0.3),  dly=(0.24, 0.4, 0.35), themes='Abyssal, Reef'),
+    'sonar':            dict(name='Sonar',            voice=v_sonar,   root=440.0, rev=(2.0, 0.3, 2600), dly=(0.26, 0.35, 0.22), themes='Abyssal, Reef'),
     'pop-synth':        dict(name='Pop synth',        voice=v_pop,     root=523.3, rev=(0.6, 0.12), dly=None,              themes='Technicolour day, Technicolour night'),
     'paper-and-print':  dict(name='Paper and print',  voice=v_paper,   root=587.3, rev=(0.45, 0.1),  dly=None,              themes='Riso print'),
     'single-tones':     dict(name='Single tones',     voice=v_tone,    root=880.0, rev=(1.2, 0.15), dly=None,              themes='Monolith, Spectrum monolith'),
-    'machine-shop':     dict(name='Machine shop',     voice=v_machine, root=220.0, rev=(0.9, 0.2),  dly=None,              themes='Industrial'),
+    'machine-shop':     dict(name='Machine shop',     voice=v_machine, root=329.6, rev=(0.9, 0.18, 4500), dly=None,              themes='Industrial'),
 }
 
 # Each event: notes as (start s, semitone, length s, velocity). The same gestures in every set, so a sound means the
