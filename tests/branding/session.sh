@@ -23,10 +23,10 @@ sign_in() { # sign_in name
 }
 prepare
 sign_in calm
-user plasma-apply-lookandfeel -a org.orrery.riso.desktop; sleep 15; shot riso-switched
+switch_to riso; shot riso-switched
 guest 'loginctl terminate-user tester'; sleep 5
 greeter
 sign_in riso
 tail -n +1 "$out"/calm.txt "$out"/riso.txt
 for t in calm riso; do grep -qx "org.orrery.$t.desktop" "$out/$t.txt" || { echo "FAIL: KDE isn't using $t"; failed=1; }; done
-exit "${failed:-0}"
+exit "$failed"

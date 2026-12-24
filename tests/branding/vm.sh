@@ -10,7 +10,7 @@ qemu-system-x86_64 -machine q35,accel=kvm -cpu host -smp 4 -m 8G \
   -smbios "type=11,value=io.systemd.credential.binary:systemd.unit-dropin.multi-user.target=$(printf '[Unit]\nWants=sshd.service\n' | base64 -w0)" \
   -device qemu-xhci -device usb-tablet -audiodev "wav,id=sound,path=$out/heard.wav" -device ich9-intel-hda -device hda-output,audiodev=sound \
   -qmp "unix:$work/qmp,server,nowait" -monitor "unix:$work/monitor,server,nowait" & vm=$!
-trap 'kill $vm; rm -rf "$work"' EXIT
+trap 'guest "journalctl -b --no-pager -o short-monotonic" > "$out/journal.txt" 2>&1; kill $vm; rm -rf "$work"' EXIT
 monitor() { echo "$1" | socat - "UNIX-CONNECT:$work/monitor" > /dev/null 2>&1; }
 shot() { monitor "screendump $out/$1.png -f png"; sleep 0.4; }
 guest() { ssh -n -i "$key" -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=3 root@127.0.0.1 "$@"; }
@@ -27,12 +27,20 @@ check() { local what=$1; shift; if "$@"; then echo "ok: $what"; else echo "FAIL:
 booted() { for _ in $(seq 60); do guest true && return; sleep 3; done; return 1; }
 prepare() { # an account to sign in with
   booted || { echo "FAIL: it never started"; exit 1; }
+  # Let the first sign-in screen come up before restarting it for the new account.
+  for _ in $(seq 60); do guest 'systemctl is-active -q graphical.target' && break; sleep 2; done; sleep 10; shot prepare-first
   guest "useradd -m tester; echo 'tester:$password' | chpasswd; touch /etc/plasma-setup-done
     rm -f /etc/plasmalogin.conf.d/99-plasma-setup.conf; systemctl restart display-manager" > "$out/prepare.txt" 2>&1
-  greeter
+  sleep 5; greeter; shot prepare-second
+  # A black picture is a few kilobytes.
+  if [ "$(stat -c %s "$out/prepare-second.png")" -lt 20000 ]; then echo "FAIL: the sign-in screen is black"; exit 1; fi
 }
 enter() { # signs in and waits for the desktop
   type_in "$password"; monitor "sendkey ret"
   for _ in $(seq 60); do guest 'pgrep -u tester -x plasmashell' > /dev/null && break; sleep 2; done
   sleep 15; guest 'pkill -u tester -f plasma-welcome'; sleep 1
+}
+switch_to() { # changes the theme without signing out
+  user "plasma-apply-lookandfeel -a org.orrery.$1.desktop"; sleep 15
+  as_user kreadconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage | grep -qx "org.orrery.$1.desktop" || { echo "FAIL: the switch to $1 didn't happen"; failed=1; }
 }

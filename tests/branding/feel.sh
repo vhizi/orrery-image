@@ -70,7 +70,7 @@ all() { # all theme cursor-theme set
   sounds "$1" "$3"; cursors "$1" "$2" 24; edges "$1" "$2"
 }
 all calm OrreryCalmCompanion orrery-soft-pads
-as_user plasma-apply-lookandfeel -a org.orrery.riso.desktop > /dev/null 2>&1; sleep 10
+switch_to riso
 echo "--- Riso print, without signing out ---"
 all riso OrreryRisoPrint orrery-paper-and-print
 as_user kwriteconfig6 --file kcminputrc --group Mouse --key cursorSize 48

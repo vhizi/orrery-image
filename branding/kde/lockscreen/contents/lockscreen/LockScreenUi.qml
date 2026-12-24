@@ -66,6 +66,7 @@ Item {
 
     Connections {
         target: authenticator
+        ignoreUnknownSignals: true // KDE 6.8's screen locker doesn't have pamTimeout yet, though Breeze already expects it
         function onFailed(kind) {
             if (kind != 0) { // from a fingerprint reader or smart card, which show their own message
                 return;

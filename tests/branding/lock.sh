@@ -73,8 +73,15 @@ lock; sleep 5
 guest 'p=$(pgrep -u tester -f kscreenlocker_greet | head -1); a=$(awk "{print \$14+\$15}" /proc/$p/stat); sleep 20; b=$(awk "{print \$14+\$15}" /proc/$p/stat)
   echo "measured: locked, it used $(( (b-a)*100/(20*$(getconf CLK_TCK)) ))% of one core over 20 seconds, and $(awk "/VmRSS/{print int(\$2/1024)}" /proc/$p/status) MB"'
 type_in "$password"; monitor 'sendkey ret'; sleep 3
+# The same for Orrery's and Breeze's as ordinary windows, with how often each redraws.
+for shell in org.orrery.lockscreen org.kde.plasma.desktop; do
+  user "env QT_LOGGING_RULES=qt.scenegraph.time.renderloop=true PLASMA_DEFAULT_SHELL=$shell /usr/libexec/kscreenlocker_greet --testing --shell $shell"; sleep 10
+  guest 'p=$(pgrep -u tester -f "kscreenlocker_greet --testing" | head -1); a=$(awk "{print \$14+\$15}" /proc/$p/stat); t=$(date +%s); sleep 20; b=$(awk "{print \$14+\$15}" /proc/$p/stat)
+    echo "measured: '$shell' used $(( (b-a)*100/(20*$(getconf CLK_TCK)) ))% of one core over 20 seconds, $(awk "/VmRSS/{print int(\$2/1024)}" /proc/$p/status) MB, and redrew $(journalctl --since @$t --no-pager -o cat _PID=$p | grep -ci "frame rendered\|syncAndRender\|Frame prepared") times"
+    top -H -b -n 1 -d 5 -p $p | sed -n "7,14p"; kill $p'; sleep 2
+done
 
-as_user plasma-apply-lookandfeel -a org.orrery.riso.desktop > /dev/null 2>&1; sleep 10
+switch_to riso
 try riso
 guest 'journalctl -b --no-pager -o cat | grep -iE "kscreenlocker|lockscreen" | sort | uniq -c | sort -rn | head -40' | tee "$out/log.txt"
 exit "$failed"

@@ -96,11 +96,16 @@ Added 23 December 2026 by the project lead (build order item 1). Remake with `py
   theme's buttons are pills; accent outline; a glow for themes with glow) with the unlock button inside on the right.
   One message line under the box: "Caps Lock is on" or "That password didn't work. Try again." in the alert colour.
   Sleep, Switch user and the keyboard layout along the bottom in dim text. Text is upper case where the theme says so.
-- **Build it as one lock screen QML shared by all 14 look-and-feel packages** (in each package's `contents/lockscreen/`,
-  or one copy they point to), reading its theme's JSON. Start from Breeze's own lock screen for the parts that talk to
-  the screen locker (authentication, fingerprint and smart card prompts, virtual keyboard, session switching), and
-  restyle only the visible parts. Test in a VM: lock, wrong password, right password, Caps Lock, switch user, and that
-  locking during a game never shows the game's name.
+- **It's one lock screen for all 14 themes:** `kde/lockscreen/`, a KDE "shell" package called `org.orrery.lockscreen`.
+  KDE 6.8 doesn't look for a lock screen in look-and-feel packages, so one placed in their `contents/lockscreen/` would
+  never be used. `install-kde.sh` installs it with the marks, and puts every `kde/lockscreen-theme/<id>.json` into its
+  code, because KDE doesn't let a lock screen open files.
+- **How KDE finds it:** a setting for KWin only (`plasma-kwin_wayland.service.d/10-orrery-lockscreen.conf`) names the
+  package. No file that belongs to KDE is changed, and if ours can't load, KDE shows a plain one of its own.
+- It starts from Breeze's own for everything that talks to the screen locker (signing in, fingerprint and smart card
+  prompts, on-screen keyboard, switching user). Breeze's media controls are left out: they'd show a game's name.
+- It picks its theme from KDE's settings each time the screen locks.
+- Tests: `tests/branding/lock.sh`, in a virtual machine, in Calm companion and Riso print.
 
 ## Cursors (`kde/cursors/`)
 Added 23 December 2026 by the project lead (build order item 2). Remake with `python3 source/cursors.py` (needs
