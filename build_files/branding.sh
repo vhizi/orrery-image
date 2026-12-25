@@ -3,7 +3,7 @@
 set -ouex pipefail
 
 # Plymouth draws the start-up screen. Its "script" add-on isn't in the base; "label" draws the text.
-dnf5 -y install --setopt=install_weak_deps=False plymouth-plugin-script plymouth-plugin-label
+/ctx/packages.sh -y install --setopt=install_weak_deps=False plymouth-plugin-script plymouth-plugin-label
 cp -r /ctx/branding/plymouth/orrery /usr/share/plymouth/themes/orrery
 chmod -R u=rwX,go=rX /usr/share/plymouth/themes/orrery
 plymouth-set-default-theme orrery
@@ -22,7 +22,7 @@ done
 
 # The KDE themes, one for each Orrery theme, and the fonts they name.
 sh /ctx/branding/source/install-kde.sh /
-dnf5 -y install --setopt=install_weak_deps=False ibm-plex-mono-fonts jetbrains-mono-fonts
+/ctx/packages.sh -y install --setopt=install_weak_deps=False ibm-plex-mono-fonts jetbrains-mono-fonts
 install -Dm644 -t /usr/share/fonts/orrery /ctx/branding/fonts/*.ttf
 install -Dm644 -t /usr/share/licenses/orrery-fonts /ctx/branding/fonts/OFL-*.txt
 fc-cache -f
