@@ -15,4 +15,4 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx --mount=type=tmpfs,dst=/tmp 
     ln -s ../orrery-test-hold.service /usr/lib/systemd/system/sysinit.target.wants/
 # For the test only: the window with every cursor, and what runs it.
 RUN dnf5 -y install --setopt=install_weak_deps=False /usr/bin/qml-qt6
-COPY tests/branding/cursors.qml /usr/share/orrery-test/cursors.qml
+COPY tests/branding/cursors.qml tests/branding/event.qml /usr/share/orrery-test/

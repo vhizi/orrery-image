@@ -26,9 +26,10 @@ dnf5 -y install --setopt=install_weak_deps=False ibm-plex-mono-fonts jetbrains-m
 install -Dm644 -t /usr/share/fonts/orrery /ctx/branding/fonts/*.ttf
 install -Dm644 -t /usr/share/licenses/orrery-fonts /ctx/branding/fonts/OFL-*.txt
 fc-cache -f
-for font in Manrope 'IBM Plex Mono' 'JetBrains Mono' Sora Outfit 'Space Grotesk' 'Space Mono' 'Inter Tight' 'Share Tech Mono'; do
-  fc-list -q "$font" || { echo "The font $font is missing" >&2; exit 1; }
-done
+# Every font any theme names has to be here, whether for titles, text or code.
+jq -r '.themes[].type | .display, .body, .mono' /ctx/branding/source/themes.json | cut -d, -f1 | tr -d "'" | sort -u > /tmp/fonts
+[[ $(wc -l < /tmp/fonts) -ge 14 ]]
+while read -r font; do fc-list -q "$font" || { echo "The font $font is missing" >&2; exit 1; }; done < /tmp/fonts
 chmod -R u=rwX,go=rX /usr/share/plasma/look-and-feel/org.orrery.* /usr/share/wallpapers/Orrery* /usr/share/color-schemes/Orrery*
 [[ $(find /usr/share/plasma/look-and-feel -maxdepth 1 -name 'org.orrery.*.desktop' | wc -l) == 14 ]]
 
