@@ -14,18 +14,18 @@ if ! rpm -q steam; then
   keys=$(mktemp -d)
   rpmkeys --dbpath "$keys" --import /ctx/keys/rpmfusion-nonfree-2020.asc
   rpmkeys --dbpath "$keys" --define '_pkgverify_level signature' -K -v "$release"
-  dnf5 -y install "$release"
+  /ctx/packages.sh -y install "$release"
   rm -r "$keys" "$release"
 
   # Steam needs 32-bit graphics drivers of exactly the same version as the 64-bit ones in the base.
   mesa=$(rpm -q --qf '%{VERSION}-%{RELEASE}' mesa-dri-drivers)
-  dnf5 -y install --enable-repo=fedora-multimedia \
+  /ctx/packages.sh -y install --enable-repo=fedora-multimedia \
     "mesa-dri-drivers-${mesa}.i686" \
     "mesa-vulkan-drivers-${mesa}.i686" \
     "mesa-libGL-${mesa}.i686" \
     "mesa-libEGL-${mesa}.i686"
 
-  dnf5 -y install --setopt=install_weak_deps=False \
+  /ctx/packages.sh -y install --setopt=install_weak_deps=False \
     steam steam-devices mangohud.x86_64 mangohud.i686
 
   dnf5 config-manager setopt 'rpmfusion-nonfree*.enabled=0'

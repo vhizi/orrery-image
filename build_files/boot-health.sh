@@ -2,9 +2,9 @@
 # Updates that don't start are undone: greenboot (docs/borrowed.md in the orrery repository) plus our own checks.
 set -ouex pipefail
 
-rpm -q greenboot || dnf5 -y install --setopt=install_weak_deps=False greenboot
+rpm -q greenboot || /ctx/packages.sh -y install --setopt=install_weak_deps=False greenboot
 # Shows the "Restart" button after a failed start.
-command -v notify-send || dnf5 -y install --setopt=install_weak_deps=False libnotify
+command -v notify-send || /ctx/packages.sh -y install --setopt=install_weak_deps=False libnotify
 # greenboot's default checks need the internet, and being offline must never undo an update.
 if rpm -q greenboot-default-health-checks; then exit 1; fi
 [[ $(find /usr/lib/greenboot /etc/greenboot -name '*dns*' -o -name '*watchdog*' -o -name '*update_platforms*') == "" ]]
