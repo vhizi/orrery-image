@@ -17,13 +17,16 @@ if ! rpm -q steam; then
   /ctx/packages.sh -y install "$release"
   rm -r "$keys" "$release"
 
-  # Steam needs 32-bit graphics drivers of exactly the same version as the 64-bit ones in the base.
+  # Steam needs 32-bit graphics drivers of exactly the same version as the 64-bit ones in the base. Their supplier only keeps
+  # the newest, so for a while after it updates, there are none for the base we have. The build stops until the base is
+  # rebuilt with the new ones, and the images already published stay as they are.
   mesa=$(rpm -q --qf '%{VERSION}-%{RELEASE}' mesa-dri-drivers)
   /ctx/packages.sh -y install --enable-repo=fedora-multimedia \
     "mesa-dri-drivers-${mesa}.i686" \
     "mesa-vulkan-drivers-${mesa}.i686" \
     "mesa-libGL-${mesa}.i686" \
-    "mesa-libEGL-${mesa}.i686"
+    "mesa-libEGL-${mesa}.i686" ||
+    { echo "::error::No 32-bit graphics drivers match the base's $mesa. If their supplier has moved on, wait for a new base."; exit 1; }
 
   /ctx/packages.sh -y install --setopt=install_weak_deps=False \
     steam steam-devices mangohud.x86_64 mangohud.i686
