@@ -2,6 +2,8 @@
 # Cursors and sounds on a throwaway virtual machine, in Calm companion and then in Riso print without signing out.
 # Usage: tests/branding/feel.sh disk.raw key output-folder
 set -uo pipefail
+# The usual virtual screen draws the pointer by itself, where a photo can't see it. This one can't, so KDE has to.
+display=VGA,edid=on,xres=1920,yres=1080,vgamem_mb=64
 source "$(dirname "$0")/vm.sh" "$@"
 theirs=$(cd "$here/../../branding/kde" && pwd)
 names=(left_ptr pointer text wait progress move ns-resize ew-resize nesw-resize nwse-resize not-allowed)
@@ -59,8 +61,6 @@ sounds() { # sounds theme set
 }
 
 booted
-# The virtual screen normally draws the pointer by itself, where a photo can't see it. For this test KDE draws it.
-guest 'mkdir -p /etc/systemd/user/plasma-kwin_wayland.service.d; printf "[Service]\nEnvironment=KWIN_FORCE_SW_CURSOR=1\n" > /etc/systemd/user/plasma-kwin_wayland.service.d/test.conf'
 prepare; enter
 guest 'grep -A3 -E "^\[Event/(messageWarning|deviceAdded|deviceRemoved|notification)\]" /usr/share/knotifications6/plasma_workspace.notifyrc' > "$out/events.txt"
 # Something has to keep the sound output running, or its first moments are lost and the recording has gaps.

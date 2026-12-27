@@ -6,7 +6,7 @@ mkdir -p "$out"; work=$(mktemp -d); cp /usr/share/OVMF/OVMF_VARS_4M.fd "$work/va
 qemu-system-x86_64 -machine q35,accel=kvm -cpu host -smp 4 -m 8G \
   -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file="$work/vars.fd" \
   -drive file="$disk",format=raw,if=virtio -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:2222-:22 \
-  -vga none -device virtio-vga,xres=1920,yres=1080 -display none -serial "file:$out/serial.log" \
+  -vga none -device "${display:-virtio-vga,xres=1920,yres=1080}" -display none -serial "file:$out/serial.log" \
   -smbios "type=11,value=io.systemd.credential.binary:systemd.unit-dropin.multi-user.target=$(printf '[Unit]\nWants=sshd.service\n' | base64 -w0)" \
   -device qemu-xhci -device usb-tablet -audiodev "wav,id=sound,path=$out/heard.wav" -device ich9-intel-hda -device hda-output,audiodev=sound \
   -qmp "unix:$work/qmp,server,nowait" -monitor "unix:$work/monitor,server,nowait" & vm=$!
