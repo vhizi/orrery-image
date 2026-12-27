@@ -1,0 +1,91 @@
+---
+name: Build the image to try
+# For Harvey's hands-on checks. try/Containerfile says what's in it. Everything it publishes is tagged "bespoke-try".
+on:
+  push:
+    branches:
+      - try
+
+concurrency:
+  group: try
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/vhizi/orrery
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+      tag: ${{ steps.push.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+      - name: Which version of Orrery's services
+        id: services
+        run: echo "ref=$(cat services.ref)" >> "$GITHUB_OUTPUT"
+      # A read-only key that opens that one repository and nothing else
+      - name: Get Orrery's services
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: vhizi/orrery
+          ref: ${{ steps.services.outputs.ref }}
+          ssh-key: ${{ secrets.ORRERY_SOURCE_KEY }}
+          persist-credentials: false
+          path: private
+      - name: Leave out everything but the services
+        run: find private -mindepth 1 -maxdepth 1 ! -name services ! -name kwin -exec rm -rf {} +
+      - name: Build
+        run: podman build --pull=newer -f try/Containerfile -t orrery:try --label "org.opencontainers.image.version=try.$(date -u +%Y%m%d)-${GITHUB_SHA::7}" .
+      - name: Split it for smaller updates
+        run: just rechunk orrery try
+      - name: Check that no source is in it
+        run: |
+          set -euo pipefail
+          mkdir check; podman save --format oci-dir -o check/image orrery:try > /dev/null
+          for layer in check/image/blobs/sha256/*; do
+            { tar -tf "$layer" 2> /dev/null || true; } | grep -E '(^|/)(private|src/services|notifyd/)|\.qml$' | grep -E 'notifyd|orrery-notify|src/services|private/' > found || true
+            if [[ -s found ]]; then echo "::error::A layer has files that should have stayed private."; exit 1; fi
+          done
+          rm -r check; echo "ok: no layer has the services' source"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish it under its own dated name
+        id: push
+        run: |
+          set -euo pipefail
+          tag=bespoke-try-$(date -u +%Y%m%d)-${GITHUB_SHA::7}
+          podman push --digestfile=digest orrery:try "$IMAGE:$tag"
+          echo "digest=$(cat digest)" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: 'v3.1.5'
+      - name: Sign it
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.SIGNING_SECRET }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign -y --new-bundle-format=false --use-signing-config=false --key env://COSIGN_PRIVATE_KEY "$IMAGE@$DIGEST"
+
+  # The same test as every bespoke image. Only a pass becomes "bespoke-try".
+  test:
+    name: Test it
+    needs: build
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/vm-test.yml
+    with:
+      tag: ${{ needs.build.outputs.tag }}
+      digest: ${{ needs.build.outputs.digest }}
+      known_good_tag: bespoke-try

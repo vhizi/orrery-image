@@ -8,3 +8,4 @@ _build-*/**
 
 # Big files made while remaking the brand set
 branding/.build/
+/private/
