@@ -1,0 +1,21 @@
+{
+  "id": "ind",
+  "name": "Industrial",
+  "light": false,
+  "background": "#0B0904",
+  "text": "#FFD99A",
+  "dim_text": "#B08D55",
+  "surface": "#14100A",
+  "line": "rgba(255,181,71,0.35)",
+  "accent": "#FFB547",
+  "alert": "#FF5A36",
+  "display_font": "VT323",
+  "display_weight": 400,
+  "body_font": "Share Tech Mono",
+  "upper_case": false,
+  "letter_spacing_em": 0.1,
+  "radius": 0,
+  "glow": 1.0,
+  "dim_wallpaper": 0.5,
+  "wallpaper": "orrery-industrial"
+}

@@ -7,6 +7,7 @@ FROM scratch AS ctx
 COPY build_files /
 COPY system_files /system_files
 COPY cosign.pub /cosign.pub
+COPY branding /branding
 
 # Base Image
 FROM ghcr.io/ublue-os/bazzite:${BASE_TAG}

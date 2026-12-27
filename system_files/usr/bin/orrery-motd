@@ -1,0 +1,9 @@
+#!/bin/sh
+# The banner a new terminal shows. "orrery-motd off" hides it for you, "orrery-motd on" brings it back.
+off="${XDG_CONFIG_HOME:-$HOME/.config}/orrery/no-motd"
+case $1 in
+  off) mkdir -p "${off%/*}" && touch "$off" && echo "New terminals won't show the message. To bring it back: orrery-motd on" ;;
+  on) rm -f "$off" && echo "New terminals will show the message." ;;
+  '') cat /usr/share/orrery/motd ;;
+  *) echo "Use: orrery-motd, orrery-motd off or orrery-motd on" >&2; exit 2 ;;
+esac

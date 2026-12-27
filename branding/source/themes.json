@@ -1,0 +1,986 @@
+{
+  "about": "Orrery design tokens for the 14 built-in themes, taken from the design canvas generators on 2026-12-23. Source of truth for colours, type and shape. Glow: 0 none, 1 soft, 2 strong. Accent colours used as text are darkened or lightened to reach 4.5:1 against the background (spec, Foundations). Sound set names are working titles; only the pairing by shell family is decided.",
+  "boot_score": "Deep space (every theme)",
+  "themes": [
+    {
+      "id": "calm",
+      "name": "Calm companion",
+      "group": "Launch five",
+      "colours": {
+        "background": "#05060A",
+        "background_css": "radial-gradient(circle at 30% 20%, #12162A 0%, #05060A 70%)",
+        "surface": "rgba(169,188,255,0.06)",
+        "line": "rgba(169,188,255,0.18)",
+        "text": "#ECEFF7",
+        "dim_text": "#9097AC",
+        "accents": [
+          "#A9BCFF",
+          "#FFB38A",
+          "#8FE3C7",
+          "#C9B8FF"
+        ],
+        "alert": "#FF8A7A"
+      },
+      "type": {
+        "display": "'Manrope', sans-serif",
+        "body": "'Manrope', sans-serif",
+        "mono": "'Manrope', sans-serif",
+        "display_weight": 300,
+        "google_fonts_family": "Manrope:wght@200;300;400;500;600",
+        "case": "none",
+        "letter_spacing": "0.02em"
+      },
+      "shape": {
+        "corner_radius_px": 16,
+        "glow": 1,
+        "button": "pill",
+        "texture": "none",
+        "cursor": "dot"
+      },
+      "juno_shell": "soft arcs",
+      "sound_set": "Soft pads",
+      "wallpaper": {
+        "file_stem": "orrery-calm-companion",
+        "renderer_settings": {
+          "bg": "#0B0D1A",
+          "c": [
+            "#A9BCFF",
+            "#C9B6FF",
+            "#FFB38A",
+            "#8FE3C7"
+          ],
+          "sun": "#FFFFFF",
+          "glow": 1.0,
+          "lw": 3,
+          "stars": 520,
+          "wash": [
+            [
+              0.74,
+              0.44,
+              0.55,
+              "#2A3570",
+              0.9
+            ],
+            [
+              0.15,
+              0.95,
+              0.6,
+              "#1B1638",
+              0.6
+            ],
+            [
+              0.95,
+              0.05,
+              0.4,
+              "#2B2148",
+              0.5
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "spholo",
+      "name": "Spectrum holo",
+      "group": "Launch five",
+      "colours": {
+        "background": "#03050A",
+        "background_css": "radial-gradient(circle at 45% 40%, #111A33 0%, #03050A 65%)",
+        "surface": "#0B1022",
+        "line": "rgba(77,232,255,0.28)",
+        "text": "#EAF4FF",
+        "dim_text": "#9DABC7",
+        "accents": [
+          "#4DE8FF",
+          "#FF4FD8",
+          "#FFB443",
+          "#7C6CFF"
+        ],
+        "alert": "#FF4F6A"
+      },
+      "type": {
+        "display": "'Rajdhani', sans-serif",
+        "body": "'IBM Plex Mono', monospace",
+        "mono": "'IBM Plex Mono', monospace",
+        "display_weight": 700,
+        "google_fonts_family": "Rajdhani:wght@600;700&family=IBM+Plex+Mono:wght@400;500",
+        "case": "uppercase",
+        "letter_spacing": "0.14em"
+      },
+      "shape": {
+        "corner_radius_px": 4,
+        "glow": 2,
+        "button": "outline",
+        "texture": "none",
+        "cursor": "arrow"
+      },
+      "juno_shell": "scan",
+      "sound_set": "Bright arpeggios",
+      "wallpaper": {
+        "file_stem": "orrery-spectrum-holo",
+        "renderer_settings": {
+          "bg": "#03050A",
+          "c": [
+            "#4DE8FF",
+            "#7C6CFF",
+            "#FF4FD8",
+            "#FFB443"
+          ],
+          "sun": "#EAF4FF",
+          "glow": 1.3,
+          "lw": 3,
+          "stars": 520,
+          "tex": [
+            "scan-soft"
+          ],
+          "spectrum": true,
+          "wash": [
+            [
+              0.74,
+              0.44,
+              0.5,
+              "#12345A",
+              0.8
+            ],
+            [
+              0.9,
+              0.9,
+              0.45,
+              "#3A1050",
+              0.55
+            ],
+            [
+              0.1,
+              0.1,
+              0.5,
+              "#0B1A33",
+              0.5
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "tac",
+      "name": "Tactical bridge",
+      "group": "Launch five",
+      "colours": {
+        "background": "#0C1112",
+        "background_css": "#0C1112",
+        "surface": "#111A1B",
+        "line": "#23332F",
+        "text": "#D6EFE6",
+        "dim_text": "#86A49B",
+        "accents": [
+          "#57E3B0",
+          "#FF6B4A",
+          "#F2C14E",
+          "#7FB7FF"
+        ],
+        "alert": "#FF6B4A"
+      },
+      "type": {
+        "display": "'Barlow Condensed', sans-serif",
+        "body": "'JetBrains Mono', monospace",
+        "mono": "'JetBrains Mono', monospace",
+        "display_weight": 600,
+        "google_fonts_family": "Barlow+Condensed:wght@500;600&family=JetBrains+Mono:wght@400;500",
+        "case": "uppercase",
+        "letter_spacing": "0.12em"
+      },
+      "shape": {
+        "corner_radius_px": 0,
+        "glow": 0,
+        "button": "bracket",
+        "texture": "grid",
+        "cursor": "reticle"
+      },
+      "juno_shell": "brackets",
+      "sound_set": "Relays and clicks",
+      "wallpaper": {
+        "file_stem": "orrery-tactical-bridge",
+        "renderer_settings": {
+          "bg": "#0C1112",
+          "c": [
+            "#57E3B0",
+            "#7FB7FF",
+            "#FF6B4A",
+            "#F2C14E"
+          ],
+          "sun": "#D6EFE6",
+          "glow": 0.3,
+          "lw": 3,
+          "stars": 300,
+          "tex": [
+            "grid"
+          ],
+          "ticks": true,
+          "dashed": true,
+          "wash": [
+            [
+              0.74,
+              0.44,
+              0.6,
+              "#14302A",
+              0.7
+            ],
+            [
+              0.1,
+              0.9,
+              0.5,
+              "#0F1A1C",
+              0.5
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "aur",
+      "name": "Aurora glass",
+      "group": "Launch five",
+      "colours": {
+        "background": "#07060F",
+        "background_css": "radial-gradient(circle at 15% 10%, #3A2A9A88 0%, transparent 40%), radial-gradient(circle at 90% 90%, #9A2F7A66 0%, transparent 45%), #07060F",
+        "surface": "rgba(255,255,255,0.05)",
+        "line": "rgba(255,255,255,0.12)",
+        "text": "#F4F2FF",
+        "dim_text": "#A9A4C8",
+        "accents": [
+          "#8EF0FF",
+          "#FF8FD0",
+          "#B9A2FF",
+          "#FFD38E"
+        ],
+        "alert": "#FF8FA0"
+      },
+      "type": {
+        "display": "'Sora', sans-serif",
+        "body": "'Sora', sans-serif",
+        "mono": "'Sora', sans-serif",
+        "display_weight": 200,
+        "google_fonts_family": "Sora:wght@200;300;400;500",
+        "case": "none",
+        "letter_spacing": "0.01em"
+      },
+      "shape": {
+        "corner_radius_px": 20,
+        "glow": 1,
+        "button": "glass",
+        "texture": "none",
+        "cursor": "drop"
+      },
+      "juno_shell": "ribbon",
+      "sound_set": "Glass chimes",
+      "wallpaper": {
+        "file_stem": "orrery-aurora-glass",
+        "renderer_settings": {
+          "bg": "#07060F",
+          "c": [
+            "#8EF0FF",
+            "#B9A2FF",
+            "#FF8FD0",
+            "#FFD38E"
+          ],
+          "sun": "#F4F2FF",
+          "glow": 0.9,
+          "lw": 3,
+          "stars": 420,
+          "tex": [
+            "aurora"
+          ],
+          "wash": [
+            [
+              0.15,
+              0.1,
+              0.45,
+              "#3A2A9A",
+              0.55
+            ],
+            [
+              0.9,
+              0.9,
+              0.5,
+              "#9A2F7A",
+              0.4
+            ],
+            [
+              0.7,
+              0.4,
+              0.5,
+              "#1E1840",
+              0.7
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "aby",
+      "name": "Abyssal",
+      "group": "Launch five",
+      "colours": {
+        "background": "#020A10",
+        "background_css": "radial-gradient(circle at 50% 120%, #06333A 0%, #020A10 60%)",
+        "surface": "rgba(60,242,197,0.05)",
+        "line": "rgba(60,242,197,0.2)",
+        "text": "#D8FFF5",
+        "dim_text": "#78A69D",
+        "accents": [
+          "#3CF2C5",
+          "#FF5FA2",
+          "#B9A2FF",
+          "#7FD8FF"
+        ],
+        "alert": "#FF5FA2"
+      },
+      "type": {
+        "display": "'Outfit', sans-serif",
+        "body": "'Outfit', sans-serif",
+        "mono": "'Outfit', sans-serif",
+        "display_weight": 200,
+        "google_fonts_family": "Outfit:wght@200;300;400;500",
+        "case": "lowercase",
+        "letter_spacing": "0.04em"
+      },
+      "shape": {
+        "corner_radius_px": 14,
+        "glow": 2,
+        "button": "soft",
+        "texture": "particles",
+        "cursor": "dot"
+      },
+      "juno_shell": "tendrils",
+      "sound_set": "Sonar",
+      "wallpaper": {
+        "file_stem": "orrery-abyssal",
+        "renderer_settings": {
+          "bg": "#020A10",
+          "c": [
+            "#3CF2C5",
+            "#7FD8FF",
+            "#FF5FA2",
+            "#B9A2FF"
+          ],
+          "sun": "#D8FFF5",
+          "glow": 1.2,
+          "lw": 3,
+          "stars": 0,
+          "tex": [
+            "particles"
+          ],
+          "wash": [
+            [
+              0.5,
+              1.2,
+              0.75,
+              "#06333A",
+              1.0
+            ],
+            [
+              0.74,
+              0.45,
+              0.4,
+              "#082630",
+              0.6
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "day",
+      "name": "Technicolour day",
+      "group": "Bright",
+      "colours": {
+        "background": "#F5F0E6",
+        "background_css": "#F5F0E6",
+        "surface": "#FFFFFF",
+        "line": "#1A1A2E",
+        "text": "#1A1A2E",
+        "dim_text": "#5E5A6E",
+        "accents": [
+          "#2340FF",
+          "#FF2E88",
+          "#FFC400",
+          "#00B386"
+        ],
+        "alert": "#FF2E88"
+      },
+      "type": {
+        "display": "'Unbounded', sans-serif",
+        "body": "'Space Grotesk', sans-serif",
+        "mono": "'Space Grotesk', sans-serif",
+        "display_weight": 800,
+        "google_fonts_family": "Unbounded:wght@500;700;800&family=Space+Grotesk:wght@400;500;600",
+        "case": "none",
+        "letter_spacing": "0em"
+      },
+      "shape": {
+        "corner_radius_px": 18,
+        "glow": 0,
+        "button": "chunky",
+        "texture": "stripe",
+        "cursor": "chunky"
+      },
+      "juno_shell": "chunky arcs",
+      "sound_set": "Pop synth",
+      "wallpaper": {
+        "file_stem": "orrery-technicolour-day",
+        "renderer_settings": {
+          "bg": "#F5F0E6",
+          "c": [
+            "#2340FF",
+            "#FF2E88",
+            "#00B386",
+            "#FFC400"
+          ],
+          "sun": "#FFC400",
+          "ink": "#1A1A2E",
+          "glow": 0,
+          "lw": 7,
+          "stars": 0,
+          "tex": [
+            "stripes"
+          ],
+          "chunky": true,
+          "wash": []
+        }
+      }
+    },
+    {
+      "id": "night",
+      "name": "Technicolour night",
+      "group": "Bright",
+      "colours": {
+        "background": "#0E0A2E",
+        "background_css": "radial-gradient(circle at 50% 30%, #2A1670 0%, #0E0A2E 65%)",
+        "surface": "#1A1450",
+        "line": "rgba(255,255,255,0.16)",
+        "text": "#FFFFFF",
+        "dim_text": "#B8B0E0",
+        "accents": [
+          "#00E5FF",
+          "#FF3DF5",
+          "#FFE600",
+          "#5CFF9D"
+        ],
+        "alert": "#FF3DF5"
+      },
+      "type": {
+        "display": "'Unbounded', sans-serif",
+        "body": "'Space Grotesk', sans-serif",
+        "mono": "'Space Grotesk', sans-serif",
+        "display_weight": 800,
+        "google_fonts_family": "Unbounded:wght@500;700;800&family=Space+Grotesk:wght@400;500;600",
+        "case": "none",
+        "letter_spacing": "0em"
+      },
+      "shape": {
+        "corner_radius_px": 18,
+        "glow": 2,
+        "button": "chunky",
+        "texture": "stripe",
+        "cursor": "chunky"
+      },
+      "juno_shell": "chunky arcs",
+      "sound_set": "Pop synth",
+      "wallpaper": {
+        "file_stem": "orrery-technicolour-night",
+        "renderer_settings": {
+          "bg": "#0E0A2E",
+          "c": [
+            "#00E5FF",
+            "#FF3DF5",
+            "#FFE600",
+            "#5CFF9D"
+          ],
+          "sun": "#FFFFFF",
+          "glow": 1.8,
+          "lw": 6,
+          "stars": 380,
+          "tex": [
+            "stripes-dark"
+          ],
+          "wash": [
+            [
+              0.5,
+              0.3,
+              0.6,
+              "#2A1670",
+              1.0
+            ],
+            [
+              0.74,
+              0.45,
+              0.35,
+              "#3A1A8A",
+              0.6
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "riso",
+      "name": "Riso print",
+      "group": "Bright",
+      "colours": {
+        "background": "#F4EFE4",
+        "background_css": "#F4EFE4",
+        "surface": "#FFFFFF",
+        "line": "#1D1A2F",
+        "text": "#1D1A2F",
+        "dim_text": "#5C5870",
+        "accents": [
+          "#0078BF",
+          "#FF48B0",
+          "#FFE800",
+          "#00A95C"
+        ],
+        "alert": "#FF48B0"
+      },
+      "type": {
+        "display": "'Archivo Black', sans-serif",
+        "body": "'Space Mono', monospace",
+        "mono": "'Space Mono', monospace",
+        "display_weight": 400,
+        "google_fonts_family": "Archivo+Black&family=Space+Mono:wght@400;700",
+        "case": "uppercase",
+        "letter_spacing": "0.06em"
+      },
+      "shape": {
+        "corner_radius_px": 2,
+        "glow": 0,
+        "button": "riso",
+        "texture": "halftone",
+        "cursor": "arrowfill"
+      },
+      "juno_shell": "misprint",
+      "sound_set": "Paper and print",
+      "wallpaper": {
+        "file_stem": "orrery-riso-print",
+        "renderer_settings": {
+          "bg": "#F4EFE4",
+          "c": [
+            "#0078BF",
+            "#FF48B0",
+            "#00A95C",
+            "#FFE800"
+          ],
+          "sun": "#FFE800",
+          "glow": 0,
+          "lw": 6,
+          "stars": 0,
+          "riso": true,
+          "wash": []
+        }
+      }
+    },
+    {
+      "id": "mono",
+      "name": "Monolith",
+      "group": "Dark and stark",
+      "colours": {
+        "background": "#000000",
+        "background_css": "#000000",
+        "surface": "#0A0A0A",
+        "line": "#2A2A2A",
+        "text": "#FFFFFF",
+        "dim_text": "#8E8E8E",
+        "accents": [
+          "#FFFFFF",
+          "#FF3B2F",
+          "#FFFFFF",
+          "#FFFFFF"
+        ],
+        "alert": "#FF3B2F"
+      },
+      "type": {
+        "display": "'Inter Tight', sans-serif",
+        "body": "'Inter Tight', sans-serif",
+        "mono": "'Inter Tight', sans-serif",
+        "display_weight": 800,
+        "google_fonts_family": "Inter+Tight:wght@300;400;600;800",
+        "case": "none",
+        "letter_spacing": "-0.01em"
+      },
+      "shape": {
+        "corner_radius_px": 0,
+        "glow": 0,
+        "button": "solid",
+        "texture": "none",
+        "cursor": "thin"
+      },
+      "juno_shell": "ring",
+      "sound_set": "Single tones",
+      "wallpaper": {
+        "file_stem": "orrery-monolith",
+        "renderer_settings": {
+          "bg": "#000000",
+          "c": [
+            "#FFFFFF",
+            "#FFFFFF",
+            "#FF3B2F",
+            "#FFFFFF"
+          ],
+          "sun": "#FFFFFF",
+          "glow": 0,
+          "lw": 2,
+          "stars": 0,
+          "wash": [],
+          "quiet": true
+        }
+      }
+    },
+    {
+      "id": "spmono",
+      "name": "Spectrum monolith",
+      "group": "Dark and stark",
+      "colours": {
+        "background": "#000000",
+        "background_css": "#000000",
+        "surface": "#0A0A0A",
+        "line": "#2A2A2A",
+        "text": "#FFFFFF",
+        "dim_text": "#909090",
+        "accents": [
+          "#FFFFFF",
+          "#FF3D8B",
+          "#FFD600",
+          "#2F6BFF"
+        ],
+        "alert": "#FF3D8B"
+      },
+      "type": {
+        "display": "'Inter Tight', sans-serif",
+        "body": "'Inter Tight', sans-serif",
+        "mono": "'Inter Tight', sans-serif",
+        "display_weight": 800,
+        "google_fonts_family": "Inter+Tight:wght@300;400;600;800",
+        "case": "none",
+        "letter_spacing": "-0.01em"
+      },
+      "shape": {
+        "corner_radius_px": 0,
+        "glow": 0,
+        "button": "solid",
+        "texture": "spec",
+        "cursor": "thin"
+      },
+      "juno_shell": "ring",
+      "sound_set": "Single tones",
+      "wallpaper": {
+        "file_stem": "orrery-spectrum-monolith",
+        "renderer_settings": {
+          "bg": "#000000",
+          "c": [
+            "#2F6BFF",
+            "#FF3D8B",
+            "#FFD600",
+            "#FFFFFF"
+          ],
+          "sun": "#FFFFFF",
+          "glow": 0,
+          "lw": 2,
+          "stars": 0,
+          "wash": [],
+          "quiet": true,
+          "tex": [
+            "spec-edge"
+          ],
+          "orbit_col": "#FFFFFF"
+        }
+      }
+    },
+    {
+      "id": "ind",
+      "name": "Industrial",
+      "group": "Dark and stark",
+      "colours": {
+        "background": "#0B0904",
+        "background_css": "#0B0904",
+        "surface": "#14100A",
+        "line": "rgba(255,181,71,0.35)",
+        "text": "#FFD99A",
+        "dim_text": "#B08D55",
+        "accents": [
+          "#FFB547",
+          "#FF5A36",
+          "#FFD99A",
+          "#FFB547"
+        ],
+        "alert": "#FF5A36"
+      },
+      "type": {
+        "display": "'VT323', monospace",
+        "body": "'Share Tech Mono', monospace",
+        "mono": "'Share Tech Mono', monospace",
+        "display_weight": 400,
+        "google_fonts_family": "VT323&family=Share+Tech+Mono",
+        "case": "uppercase",
+        "letter_spacing": "0.1em"
+      },
+      "shape": {
+        "corner_radius_px": 0,
+        "glow": 1,
+        "button": "block",
+        "texture": "scan",
+        "cursor": "block"
+      },
+      "juno_shell": "plates",
+      "sound_set": "Machine shop",
+      "wallpaper": {
+        "file_stem": "orrery-industrial",
+        "renderer_settings": {
+          "bg": "#0B0904",
+          "c": [
+            "#FFB547",
+            "#FFD99A",
+            "#FF5A36",
+            "#FFB547"
+          ],
+          "sun": "#FFD99A",
+          "glow": 0.9,
+          "lw": 3,
+          "stars": 160,
+          "tex": [
+            "scan",
+            "crt"
+          ],
+          "dashed": true,
+          "wash": [
+            [
+              0.74,
+              0.45,
+              0.55,
+              "#2A1C08",
+              0.9
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "spbridge",
+      "name": "Colour-coded bridge",
+      "group": "Colourful variants",
+      "colours": {
+        "background": "#101218",
+        "background_css": "#101218",
+        "surface": "#161A22",
+        "line": "#2A3040",
+        "text": "#E8ECF5",
+        "dim_text": "#8C93A8",
+        "accents": [
+          "#3D8BFF",
+          "#FF3D9A",
+          "#2EE59D",
+          "#FF7A2F"
+        ],
+        "alert": "#FF3D9A"
+      },
+      "type": {
+        "display": "'Barlow Condensed', sans-serif",
+        "body": "'JetBrains Mono', monospace",
+        "mono": "'JetBrains Mono', monospace",
+        "display_weight": 700,
+        "google_fonts_family": "Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500",
+        "case": "uppercase",
+        "letter_spacing": "0.12em"
+      },
+      "shape": {
+        "corner_radius_px": 2,
+        "glow": 0,
+        "button": "bracket",
+        "texture": "grid",
+        "cursor": "reticle"
+      },
+      "juno_shell": "brackets",
+      "sound_set": "Relays and clicks",
+      "wallpaper": {
+        "file_stem": "orrery-colour-coded-bridge",
+        "renderer_settings": {
+          "bg": "#101218",
+          "c": [
+            "#3D8BFF",
+            "#2EE59D",
+            "#FF3D9A",
+            "#FF7A2F"
+          ],
+          "sun": "#E8ECF5",
+          "glow": 0.2,
+          "lw": 3,
+          "stars": 260,
+          "tex": [
+            "grid"
+          ],
+          "ticks": true,
+          "dashed": true,
+          "wash": [
+            [
+              0.74,
+              0.44,
+              0.6,
+              "#1A2236",
+              0.8
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "holo",
+      "name": "Spectrum holo classic",
+      "group": "Colourful variants",
+      "colours": {
+        "background": "#03070B",
+        "background_css": "radial-gradient(circle at 45% 45%, #0B2230 0%, #03070B 65%)",
+        "surface": "rgba(11,34,48,0.7)",
+        "line": "rgba(92,225,255,0.28)",
+        "text": "#DDF6FF",
+        "dim_text": "#7FA6B5",
+        "accents": [
+          "#5CE1FF",
+          "#FF9E3D",
+          "#5CE1FF",
+          "#5CE1FF"
+        ],
+        "alert": "#FF9E3D"
+      },
+      "type": {
+        "display": "'Rajdhani', sans-serif",
+        "body": "'IBM Plex Mono', monospace",
+        "mono": "'IBM Plex Mono', monospace",
+        "display_weight": 700,
+        "google_fonts_family": "Rajdhani:wght@600;700&family=IBM+Plex+Mono:wght@400;500",
+        "case": "uppercase",
+        "letter_spacing": "0.14em"
+      },
+      "shape": {
+        "corner_radius_px": 4,
+        "glow": 2,
+        "button": "outline",
+        "texture": "none",
+        "cursor": "arrow"
+      },
+      "juno_shell": "scan",
+      "sound_set": "Bright arpeggios",
+      "wallpaper": {
+        "file_stem": "orrery-spectrum-holo-classic",
+        "renderer_settings": {
+          "bg": "#03070B",
+          "c": [
+            "#5CE1FF",
+            "#5CE1FF",
+            "#FF9E3D",
+            "#5CE1FF"
+          ],
+          "sun": "#DDF6FF",
+          "glow": 1.6,
+          "lw": 3,
+          "stars": 480,
+          "tex": [
+            "scan-soft"
+          ],
+          "wash": [
+            [
+              0.74,
+              0.45,
+              0.5,
+              "#0B2230",
+              1.0
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "reef",
+      "name": "Reef",
+      "group": "Colourful variants",
+      "colours": {
+        "background": "#02131A",
+        "background_css": "radial-gradient(circle at 50% 110%, #08414A 0%, #02131A 60%)",
+        "surface": "rgba(60,242,224,0.06)",
+        "line": "rgba(60,242,224,0.22)",
+        "text": "#FFFFFF",
+        "dim_text": "#8FC3C8",
+        "accents": [
+          "#3CF2E0",
+          "#FF5FD2",
+          "#B4FF4D",
+          "#9D7BFF"
+        ],
+        "alert": "#FF6F61"
+      },
+      "type": {
+        "display": "'Outfit', sans-serif",
+        "body": "'Outfit', sans-serif",
+        "mono": "'Outfit', sans-serif",
+        "display_weight": 300,
+        "google_fonts_family": "Outfit:wght@200;300;400;500",
+        "case": "lowercase",
+        "letter_spacing": "0.04em"
+      },
+      "shape": {
+        "corner_radius_px": 18,
+        "glow": 2,
+        "button": "soft",
+        "texture": "particles",
+        "cursor": "drop"
+      },
+      "juno_shell": "tendrils",
+      "sound_set": "Sonar",
+      "wallpaper": {
+        "file_stem": "orrery-reef",
+        "renderer_settings": {
+          "bg": "#02131A",
+          "c": [
+            "#3CF2E0",
+            "#9D7BFF",
+            "#FF5FD2",
+            "#B4FF4D"
+          ],
+          "sun": "#FFFFFF",
+          "glow": 1.5,
+          "lw": 3,
+          "stars": 0,
+          "tex": [
+            "particles"
+          ],
+          "wash": [
+            [
+              0.5,
+              1.1,
+              0.7,
+              "#08414A",
+              1.0
+            ],
+            [
+              0.74,
+              0.45,
+              0.4,
+              "#0A2F3A",
+              0.6
+            ],
+            [
+              0.98,
+              0.95,
+              0.45,
+              "#5A1E4A",
+              0.75
+            ],
+            [
+              0.05,
+              0.05,
+              0.4,
+              "#0E3A2A",
+              0.5
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}

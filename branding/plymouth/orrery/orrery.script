@@ -1,0 +1,143 @@
+# Orrery start-up screen. Images are drawn at twice their shown size; under 1800 px tall they are halved.
+Window.SetBackgroundTopColor(0.043, 0.051, 0.102);
+Window.SetBackgroundBottomColor(0.020, 0.024, 0.039);
+
+fun load(name) {
+  img = Image(name + ".png");
+  if (k != 1) img = img.Scale(Math.Int(img.GetWidth() * k), Math.Int(img.GetHeight() * k));
+  return img;
+}
+
+orbits = Sprite(); sun = Sprite(); s1 = Sprite(); s2 = Sprite(); s3 = Sprite();
+word = Sprite(); track = Sprite(); bar = Sprite(); message = Sprite();
+lock = Sprite(); entry = Sprite(); prompt = Sprite(); bullets[0] = Sprite();   # written as global.bullets inside functions
+s1.SetZ(4); s2.SetZ(4); s3.SetZ(4);
+done = 0; asking = 0; asked_text = ""; asked_count = 0;
+tried = ""; wrong = 0; message_text = "";
+
+# Works out where everything goes. The screen often starts small and changes to its full size once the graphics driver
+# loads, so this runs again whenever the size changes. "global" makes a value last after the function ends.
+fun layout() {
+  global.sw = Window.GetWidth(); global.sh = Window.GetHeight();
+  global.k = 1;
+  if (sh < 1800) global.k = 0.5;
+  global.box = 480 * k;              # the orrery's size on screen
+  global.cx = sw / 2;
+  global.cy = sh * 0.42;
+  global.unit = box / 200;           # the mark is designed on a 200 x 200 grid
+
+  orbits.SetImage(load("orbits"));
+  orbits.SetPosition(cx - box / 2, cy - box / 2, 1);
+  sun_img = load("sun");
+  sun.SetImage(sun_img);
+  sun.SetPosition(cx - sun_img.GetWidth() / 2, cy - sun_img.GetHeight() / 2, 3);
+  global.p1 = load("planet-1"); global.p2 = load("planet-2"); global.p3 = load("planet-3");
+
+  word_img = load("wordmark");
+  word.SetImage(word_img);
+  word_y = cy + box / 2 + 56 * k;
+  word.SetPosition(cx - word_img.GetWidth() / 2, word_y, 2);
+  global.below = word_y + word_img.GetHeight() + 64 * k;   # everything else sits under the wordmark, never across it
+
+  global.track_img = load("progress-track"); global.bar_img = load("progress-bar");
+  track.SetImage(track_img);
+  track.SetPosition(cx - track_img.GetWidth() / 2, below, 2);
+  bar.SetPosition(cx - track_img.GetWidth() / 2, below, 3);
+  draw_bar();
+
+  message.SetPosition(48 * k, sh - 72 * k, 5);
+
+  global.lock_img = load("lock"); global.entry_img = load("entry"); global.bullet_img = load("bullet");
+  global.ey0 = below + 36 * k;       # the password box; its prompt sits just above it
+  if (asking) ask_password(asked_text, asked_count);
+}
+
+fun draw_bar() {
+  w = Math.Int(track_img.GetWidth() * done);
+  if (w < 1) w = 1;
+  bar.SetImage(bar_img.Scale(w, bar_img.GetHeight()));
+}
+
+t = 0;
+fun place(sprite, img, x, y) {
+  sprite.SetImage(img);
+  sprite.SetX(Math.Int(x - img.GetWidth() / 2));
+  sprite.SetY(Math.Int(y - img.GetHeight() / 2));
+}
+
+fun refresh() {
+  if (Window.GetWidth() != sw || Window.GetHeight() != sh) layout();
+  global.t = global.t + 1;                        # about 50 a second; global, or each call would get its own copy
+  t = global.t;
+  a1 = t * 2 * Math.Pi / (50 * 14);               # inner planet: once every 14 seconds
+  a2 = 3.927 - t * 2 * Math.Pi / (50 * 24);       # middle planet: once every 24 seconds, the other way
+  a3 = t * 2 * Math.Pi / (50 * 36);               # outer planet, on the tilted orbit: once every 36 seconds
+  place(s1, p1, cx + 40 * unit * Math.Cos(a1), cy + 40 * unit * Math.Sin(a1));
+  place(s2, p2, cx + 66 * unit * Math.Cos(a2), cy + 66 * unit * Math.Sin(a2));
+  ex = 92 * Math.Cos(a3); ey = 34 * Math.Sin(a3);
+  tc = 0.9135; ts = -0.4067;                      # cos and sin of -24 degrees
+  place(s3, p3, cx + (ex * tc - ey * ts) * unit, cy + (ex * ts + ey * tc) * unit);
+}
+Plymouth.SetRefreshFunction(refresh);
+
+fun progress(duration, fraction) {
+  global.done = fraction;
+  draw_bar();
+}
+Plymouth.SetBootProgressFunction(progress);
+
+# Messages, such as "Checking the disk", in the bottom corner
+fun draw_message() {
+  text = message_text;
+  if (wrong) text = "That password didn't work. Try again.";   # any other message comes back once this one goes
+  if (text == "") message.SetOpacity(0);
+  else {
+    message.SetImage(Image.Text(text, 0.60, 0.63, 0.71));
+    message.SetOpacity(1);
+  }
+}
+fun show_message(text) { global.message_text = text; draw_message(); }
+Plymouth.SetMessageFunction(show_message);
+
+# The disk password prompt
+fun ask_password(text, count) {
+  global.asking = 1; global.asked_text = text; global.asked_count = count;
+  track.SetOpacity(0); bar.SetOpacity(0);
+  entry.SetOpacity(1); lock.SetOpacity(1); prompt.SetOpacity(1);
+  entry.SetImage(entry_img); entry.SetPosition(cx - entry_img.GetWidth() / 2, ey0, 6);
+  lock.SetImage(lock_img); lock.SetPosition(cx - entry_img.GetWidth() / 2 + 14 * k, ey0 + (entry_img.GetHeight() - lock_img.GetHeight()) / 2, 7);
+  # Linux's own wording ends in the disk's long code. Any other question, such as a recovery key or a PIN, is shown as asked.
+  if (text == "" || String(text).SubString(0, 32) == "Please enter passphrase for disk") {
+    # Linux asks for the same disk again only when the password was wrong
+    if (tried != "" && tried == asked_text && count == 0) global.wrong = 1;
+    if (count > 0) global.wrong = 0;
+    global.tried = "";
+    draw_message();
+    text = "Enter the password to unlock this disk";
+  }
+  p = Image.Text(text, 0.93, 0.94, 0.97);
+  prompt.SetImage(p); prompt.SetPosition(cx - p.GetWidth() / 2, ey0 - p.GetHeight() - 14 * k, 6);
+  for (i = 0; bullets[i] || i < count; i++) {
+    if (!global.bullets[i]) global.bullets[i] = Sprite();
+    if (i < count && i < 12) {   # the box fits 12 dots; longer passwords still work
+      bullets[i].SetImage(bullet_img);
+      bullets[i].SetPosition(cx - entry_img.GetWidth() / 2 + 14 * k + lock_img.GetWidth() + 14 * k + i * 22 * k, ey0 + (entry_img.GetHeight() - bullet_img.GetHeight()) / 2, 7);
+      bullets[i].SetOpacity(1);
+    } else {
+      bullets[i].SetOpacity(0);
+    }
+  }
+}
+Plymouth.SetDisplayPasswordFunction(ask_password);
+
+fun back_to_normal() {
+  if (asking) global.tried = asked_text;
+  global.asking = 0; global.wrong = 0;
+  draw_message();
+  entry.SetOpacity(0); lock.SetOpacity(0); prompt.SetOpacity(0);
+  for (i = 0; bullets[i]; i++) bullets[i].SetOpacity(0);
+  track.SetOpacity(1); bar.SetOpacity(1);
+}
+Plymouth.SetDisplayNormalFunction(back_to_normal);
+
+layout();

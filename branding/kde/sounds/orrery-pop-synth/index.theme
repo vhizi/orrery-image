@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=Orrery Pop synth
+Comment=Orrery’s Pop synth sounds (Technicolour day, Technicolour night)
+Inherits=ocean,freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

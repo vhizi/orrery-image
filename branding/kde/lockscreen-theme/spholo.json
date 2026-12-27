@@ -1,0 +1,21 @@
+{
+  "id": "spholo",
+  "name": "Spectrum holo",
+  "light": false,
+  "background": "#03050A",
+  "text": "#EAF4FF",
+  "dim_text": "#9DABC7",
+  "surface": "#0B1022",
+  "line": "rgba(77,232,255,0.28)",
+  "accent": "#4DE8FF",
+  "alert": "#FF4F6A",
+  "display_font": "Rajdhani",
+  "display_weight": 700,
+  "body_font": "IBM Plex Mono",
+  "upper_case": false,
+  "letter_spacing_em": 0.14,
+  "radius": 4,
+  "glow": 2.0,
+  "dim_wallpaper": 0.5,
+  "wallpaper": "orrery-spectrum-holo"
+}

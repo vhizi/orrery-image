@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=Orrery Relays and clicks
+Comment=Orrery’s Relays and clicks sounds (Tactical bridge, Colour-coded bridge)
+Inherits=ocean,freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

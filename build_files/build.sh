@@ -21,4 +21,5 @@ jq '.transports.docker["ghcr.io/vhizi/orrery"] = [{
     }]' "$policy" > /tmp/policy.json
 install -m644 /tmp/policy.json "$policy"
 
-# Nothing else is added yet. Orrery's own packages and files go here later.
+# Orrery's look: start-up, sign-in, themes, lock screen, cursors, sounds, fonts and terminal banner
+/ctx/branding.sh

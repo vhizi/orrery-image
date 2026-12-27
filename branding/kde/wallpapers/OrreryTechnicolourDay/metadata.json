@@ -1,0 +1,12 @@
+{
+  "KPackageStructure": "Wallpaper/Images",
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "Orrery"
+      }
+    ],
+    "Id": "OrreryTechnicolourDay",
+    "Name": "Orrery Technicolour day"
+  }
+}

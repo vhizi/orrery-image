@@ -1,0 +1,8 @@
+  Orrery {version}
+
+  Updates install by themselves, and the last good build is kept.
+  If an update won't start, Orrery goes back to the last good one by itself.
+
+  Report a problem   https://github.com/vhizi/orrery-image/issues
+
+  Hide this message  orrery-motd off

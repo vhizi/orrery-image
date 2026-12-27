@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=Orrery Single tones
+Comment=Orrery’s Single tones sounds (Monolith, Spectrum monolith)
+Inherits=ocean,freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

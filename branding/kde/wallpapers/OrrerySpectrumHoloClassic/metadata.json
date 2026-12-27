@@ -1,0 +1,12 @@
+{
+  "KPackageStructure": "Wallpaper/Images",
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "Orrery"
+      }
+    ],
+    "Id": "OrrerySpectrumHoloClassic",
+    "Name": "Orrery Spectrum holo classic"
+  }
+}

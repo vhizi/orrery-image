@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=Orrery Paper and print
+Comment=Orrery’s Paper and print sounds (Riso print)
+Inherits=ocean,freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

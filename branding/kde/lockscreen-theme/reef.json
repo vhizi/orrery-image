@@ -1,0 +1,21 @@
+{
+  "id": "reef",
+  "name": "Reef",
+  "light": false,
+  "background": "#02131A",
+  "text": "#FFFFFF",
+  "dim_text": "#8FC3C8",
+  "surface": "rgba(60,242,224,0.06)",
+  "line": "rgba(60,242,224,0.22)",
+  "accent": "#3CF2E0",
+  "alert": "#FF6F61",
+  "display_font": "Outfit",
+  "display_weight": 300,
+  "body_font": "Outfit",
+  "upper_case": false,
+  "letter_spacing_em": 0.04,
+  "radius": 18,
+  "glow": 2.0,
+  "dim_wallpaper": 0.5,
+  "wallpaper": "orrery-reef"
+}
