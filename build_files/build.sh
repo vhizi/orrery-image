@@ -36,3 +36,4 @@ install -m644 /tmp/policy.json "$policy"
 /ctx/hardware.sh
 /ctx/desktop.sh
 /ctx/boot-health.sh
+/ctx/branding.sh

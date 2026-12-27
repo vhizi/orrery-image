@@ -1,0 +1,35 @@
+[kdeglobals][KDE]
+widgetStyle=Breeze
+
+[kdeglobals][General]
+ColorScheme=OrreryTechnicolourNight
+font=Space Grotesk,10
+menuFont=Space Grotesk,10
+toolBarFont=Space Grotesk,10
+smallestReadableFont=Space Grotesk,8
+fixed=JetBrains Mono,10
+
+[kdeglobals][WM]
+activeFont=Space Grotesk,10
+
+[kdeglobals][Icons]
+Theme=Orrery-dark
+
+[plasmarc][Theme]
+name=breeze-dark
+
+[ksplashrc][KSplash]
+Theme=org.orrery.night.desktop
+
+[kcminputrc][Mouse]
+cursorTheme=OrreryTechnicolourNight
+
+[kdeglobals][Sounds]
+Theme=orrery-pop-synth
+
+[kwinrc][org.kde.kdecoration2]
+library=org.kde.breeze
+theme=Breeze
+
+[Wallpaper]
+Image=OrreryTechnicolourNight

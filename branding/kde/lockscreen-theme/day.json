@@ -1,0 +1,21 @@
+{
+  "id": "day",
+  "name": "Technicolour day",
+  "light": true,
+  "background": "#F5F0E6",
+  "text": "#1A1A2E",
+  "dim_text": "#5E5A6E",
+  "surface": "#FFFFFF",
+  "line": "#1A1A2E",
+  "accent": "#2340FF",
+  "alert": "#FF2E88",
+  "display_font": "Unbounded",
+  "display_weight": 800,
+  "body_font": "Space Grotesk",
+  "upper_case": false,
+  "letter_spacing_em": 0.0,
+  "radius": 18,
+  "glow": 0.0,
+  "dim_wallpaper": 0.35,
+  "wallpaper": "orrery-technicolour-day"
+}

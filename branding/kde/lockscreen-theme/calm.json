@@ -1,0 +1,21 @@
+{
+  "id": "calm",
+  "name": "Calm companion",
+  "light": false,
+  "background": "#05060A",
+  "text": "#ECEFF7",
+  "dim_text": "#9097AC",
+  "surface": "rgba(169,188,255,0.06)",
+  "line": "rgba(169,188,255,0.18)",
+  "accent": "#A9BCFF",
+  "alert": "#FF8A7A",
+  "display_font": "Manrope",
+  "display_weight": 300,
+  "body_font": "Manrope",
+  "upper_case": false,
+  "letter_spacing_em": 0.02,
+  "radius": 26,
+  "glow": 1.0,
+  "dim_wallpaper": 0.5,
+  "wallpaper": "orrery-calm-companion"
+}

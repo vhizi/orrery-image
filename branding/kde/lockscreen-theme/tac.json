@@ -1,0 +1,21 @@
+{
+  "id": "tac",
+  "name": "Tactical bridge",
+  "light": false,
+  "background": "#0C1112",
+  "text": "#D6EFE6",
+  "dim_text": "#86A49B",
+  "surface": "#111A1B",
+  "line": "#23332F",
+  "accent": "#57E3B0",
+  "alert": "#FF6B4A",
+  "display_font": "Barlow Condensed",
+  "display_weight": 600,
+  "body_font": "JetBrains Mono",
+  "upper_case": false,
+  "letter_spacing_em": 0.12,
+  "radius": 0,
+  "glow": 0.0,
+  "dim_wallpaper": 0.5,
+  "wallpaper": "orrery-tactical-bridge"
+}

@@ -1,0 +1,12 @@
+{
+  "KPackageStructure": "Plasma/Shell",
+  "KPlugin": {
+    "Authors": [{ "Name": "Orrery" }],
+    "Description": "Orrery's lock screen. Only KWin is told to use it; the desktop itself stays KDE's own",
+    "Id": "org.orrery.lockscreen",
+    "License": "GPL-2.0-or-later",
+    "Name": "Orrery lock screen",
+    "Version": "1.0"
+  },
+  "X-Plasma-APIVersion": "2"
+}

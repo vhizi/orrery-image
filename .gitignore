@@ -5,3 +5,6 @@ _build-*/**
 *_chunkah_*
 *_rpm-ostree_*
 /devbox-check/build/
+
+# Big files made while remaking the brand set
+branding/.build/

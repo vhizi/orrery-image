@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=Orrery Sonar
+Comment=Orrery’s Sonar sounds (Abyssal, Reef)
+Inherits=ocean,freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

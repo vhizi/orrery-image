@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=Orrery Glass chimes
+Comment=Orrery’s Glass chimes sounds (Aurora glass)
+Inherits=ocean,freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

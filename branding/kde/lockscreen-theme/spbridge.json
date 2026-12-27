@@ -1,0 +1,21 @@
+{
+  "id": "spbridge",
+  "name": "Colour-coded bridge",
+  "light": false,
+  "background": "#101218",
+  "text": "#E8ECF5",
+  "dim_text": "#8C93A8",
+  "surface": "#161A22",
+  "line": "#2A3040",
+  "accent": "#3D8BFF",
+  "alert": "#FF3D9A",
+  "display_font": "Barlow Condensed",
+  "display_weight": 700,
+  "body_font": "JetBrains Mono",
+  "upper_case": false,
+  "letter_spacing_em": 0.12,
+  "radius": 2,
+  "glow": 0.0,
+  "dim_wallpaper": 0.5,
+  "wallpaper": "orrery-colour-coded-bridge"
+}

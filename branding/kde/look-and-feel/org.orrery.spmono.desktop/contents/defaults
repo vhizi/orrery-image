@@ -1,0 +1,35 @@
+[kdeglobals][KDE]
+widgetStyle=Breeze
+
+[kdeglobals][General]
+ColorScheme=OrrerySpectrumMonolith
+font=Inter Tight,10
+menuFont=Inter Tight,10
+toolBarFont=Inter Tight,10
+smallestReadableFont=Inter Tight,8
+fixed=JetBrains Mono,10
+
+[kdeglobals][WM]
+activeFont=Inter Tight,10
+
+[kdeglobals][Icons]
+Theme=Orrery-dark
+
+[plasmarc][Theme]
+name=breeze-dark
+
+[ksplashrc][KSplash]
+Theme=org.orrery.spmono.desktop
+
+[kcminputrc][Mouse]
+cursorTheme=OrrerySpectrumMonolith
+
+[kdeglobals][Sounds]
+Theme=orrery-single-tones
+
+[kwinrc][org.kde.kdecoration2]
+library=org.kde.breeze
+theme=Breeze
+
+[Wallpaper]
+Image=OrrerySpectrumMonolith

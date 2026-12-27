@@ -1,0 +1,35 @@
+[kdeglobals][KDE]
+widgetStyle=Breeze
+
+[kdeglobals][General]
+ColorScheme=OrreryTacticalBridge
+font=JetBrains Mono,10
+menuFont=JetBrains Mono,10
+toolBarFont=JetBrains Mono,10
+smallestReadableFont=JetBrains Mono,8
+fixed=JetBrains Mono,10
+
+[kdeglobals][WM]
+activeFont=JetBrains Mono,10
+
+[kdeglobals][Icons]
+Theme=Orrery-dark
+
+[plasmarc][Theme]
+name=breeze-dark
+
+[ksplashrc][KSplash]
+Theme=org.orrery.tac.desktop
+
+[kcminputrc][Mouse]
+cursorTheme=OrreryTacticalBridge
+
+[kdeglobals][Sounds]
+Theme=orrery-relays
+
+[kwinrc][org.kde.kdecoration2]
+library=org.kde.breeze
+theme=Breeze
+
+[Wallpaper]
+Image=OrreryTacticalBridge

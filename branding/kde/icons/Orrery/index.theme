@@ -1,0 +1,13 @@
+[Icon Theme]
+Name=Orrery
+Comment=Breeze, with Orrery's mark on the start button
+Inherits=breeze,hicolor
+FollowsColorScheme=true
+Directories=places
+
+[places]
+Context=Places
+Size=22
+MinSize=16
+MaxSize=256
+Type=Scalable

@@ -1,0 +1,21 @@
+{
+  "id": "aur",
+  "name": "Aurora glass",
+  "light": false,
+  "background": "#07060F",
+  "text": "#F4F2FF",
+  "dim_text": "#A9A4C8",
+  "surface": "rgba(255,255,255,0.05)",
+  "line": "rgba(255,255,255,0.12)",
+  "accent": "#8EF0FF",
+  "alert": "#FF8FA0",
+  "display_font": "Sora",
+  "display_weight": 200,
+  "body_font": "Sora",
+  "upper_case": false,
+  "letter_spacing_em": 0.01,
+  "radius": 20,
+  "glow": 1.0,
+  "dim_wallpaper": 0.5,
+  "wallpaper": "orrery-aurora-glass"
+}

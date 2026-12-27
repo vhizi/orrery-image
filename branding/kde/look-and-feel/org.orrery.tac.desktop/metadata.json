@@ -1,0 +1,16 @@
+{
+  "KPackageStructure": "Plasma/LookAndFeel",
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "Orrery"
+      }
+    ],
+    "Description": "Orrery\u2019s Tactical bridge theme for KDE: colours, window frames, splash and wallpaper",
+    "Id": "org.orrery.tac.desktop",
+    "Name": "Orrery Tactical bridge",
+    "Version": "1.0"
+  },
+  "X-Plasma-APIVersion": "2",
+  "X-Plasma-MainScript": "defaults"
+}
