@@ -49,35 +49,22 @@ heard() { # heard label set sound command... : runs the command and checks what 
   echo "   $label: $(python3 "$here/sound-check.py" "$out/heard.wav" "$(bc <<< "scale=2; $from/44100")" "$(bc <<< "scale=2; $(now)/44100")" "$theirs/sounds" "$set" "$sound" 2>&1)" | tee "$work/said"
   check "$label" grep -q "heard $set / $sound " "$work/said"
 }
-try_usb() { # try_usb theme label set sound event monitor-command : a pretend drive, or else KDE's own event sent directly
-  local before=$failed
-  heard "$1: $2" "$3" "$4" monitor "$6"
-  [[ $failed == "$before" ]] && return
-  echo "note: the pretend drive made no sound, so this sends KDE's $5 event instead. A real USB drive is for the gaming PC."
-  failed=$before
-  heard "$1: KDE's $5 event" "$3" "$4" as_user qml-qt6 /usr/share/orrery-test/event.qml -- "$5"
-}
 sounds() { # sounds theme set
   heard "$1: a notification" "$2" message-new-instant as_user notify-send -h string:sound-name:message-new-instant Hello
   heard "$1: a warning" "$2" dialog-warning user kdialog --sorry Careful; guest 'pkill -u tester kdialog'
-  try_usb "$1" "plugging in a USB drive" "$2" device-added deviceAdded "device_add usb-storage,id=stick,drive=stick"
-  try_usb "$1" "pulling it out" "$2" device-removed deviceRemoved "device_del stick"
+  # KDE only plays these for ports that say they're removable, which virtual ones never do. So its own events are sent
+  # directly here, and a real USB drive is a check for the gaming PC.
+  heard "$1: a device plugged in" "$2" device-added user qml-qt6 /usr/share/orrery-test/event.qml -- deviceAdded
+  heard "$1: a device pulled out" "$2" device-removed user qml-qt6 /usr/share/orrery-test/event.qml -- deviceRemoved
 }
 
-truncate -s 64M "$out/../stick.raw"
 booted
 # The virtual screen normally draws the pointer by itself, where a photo can't see it. For this test KDE draws it.
 guest 'mkdir -p /etc/systemd/user/plasma-kwin_wayland.service.d; printf "[Service]\nEnvironment=KWIN_FORCE_SW_CURSOR=1\n" > /etc/systemd/user/plasma-kwin_wayland.service.d/test.conf'
-# KDE only plays its plug-in sound for ports that say they're removable, and virtual ones have no file for that. So this
-# drive's entry in /sys is covered with one that has it. SELinux doesn't allow that, so it's off for this test only.
-guest 'setenforce 0; mkdir -p /run/orrery-test-usb; echo removable > /run/orrery-test-usb/removable
-  echo "ACTION==\"add\", SUBSYSTEM==\"usb\", ENV{DEVTYPE}==\"usb_device\", ATTR{idVendor}==\"46f4\", RUN+=\"/usr/bin/nsenter -t 1 -m /usr/bin/mount --bind /run/orrery-test-usb /sys%p\"" > /etc/udev/rules.d/99-test.rules
-  udevadm control --reload'
 prepare; enter
 guest 'grep -A3 -E "^\[Event/(messageWarning|deviceAdded|deviceRemoved|notification)\]" /usr/share/knotifications6/plasma_workspace.notifyrc' > "$out/events.txt"
 # Something has to keep the sound output running, or its first moments are lost and the recording has gaps.
 user pacat --playback /dev/zero; sleep 2; as_user wpctl status | sed -n '/Sinks/,/Sources/p'
-monitor "drive_add 0 if=none,id=stick,format=raw,file=$(realpath "$out/../stick.raw")"
 
 all() { # all theme cursor-theme set
   sounds "$1" "$3"; cursors "$1" "$2" 24; edges "$1" "$2"
