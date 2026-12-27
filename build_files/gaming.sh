@@ -9,7 +9,7 @@ if ! rpm -q steam; then
   # key before installing it. The key is in our repository, with its fingerprint: 79BDB88F9BBF73910FD4095B6A2AF96194843C65
   # The check uses a key list of its own, so no other key the system trusts will do, and it must have a signature.
   release=/tmp/rpmfusion-nonfree-release.rpm
-  curl -fsSL --retry 3 -o "$release" \
+  curl -fsSL --retry 5 --retry-connrefused --connect-timeout 30 -o "$release" \
     "https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm"
   keys=$(mktemp -d)
   rpmkeys --dbpath "$keys" --import /ctx/keys/rpmfusion-nonfree-2020.asc
@@ -17,16 +17,12 @@ if ! rpm -q steam; then
   /ctx/packages.sh -y install "$release"
   rm -r "$keys" "$release"
 
-  # Steam needs 32-bit graphics drivers of exactly the same version as the 64-bit ones in the base. Their supplier only keeps
-  # the newest, so for a while after it updates, there are none for the base we have. The build stops until the base is
-  # rebuilt with the new ones, and the images already published stay as they are.
+  # Steam needs 32-bit graphics drivers of exactly the same version as the 64-bit ones in the base. mesa32.sh has already
+  # fetched them and checked their signatures. If the drivers ever gain another part, this stops, so it's added there too.
   mesa=$(rpm -q --qf '%{VERSION}-%{RELEASE}' mesa-dri-drivers)
-  /ctx/packages.sh -y install --enable-repo=fedora-multimedia \
-    "mesa-dri-drivers-${mesa}.i686" \
-    "mesa-vulkan-drivers-${mesa}.i686" \
-    "mesa-libGL-${mesa}.i686" \
-    "mesa-libEGL-${mesa}.i686" ||
-    { echo "::error::No 32-bit graphics drivers match the base's $mesa. If their supplier has moved on, wait for a new base."; exit 1; }
+  /ctx/packages.sh -y install /ctx/mesa32/mesa-*-"$mesa".i686.rpm
+  diff <(cd /ctx/mesa32 && printf '%s\n' *.rpm | sort) \
+    <(rpm -qa --qf '%{ARCH} %{SOURCERPM} %{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}.rpm\n' 'mesa-*' | sed -n "s/^i686 mesa-$mesa.src.rpm //p" | sort)
 
   /ctx/packages.sh -y install --setopt=install_weak_deps=False \
     steam steam-devices mangohud.x86_64 mangohud.i686

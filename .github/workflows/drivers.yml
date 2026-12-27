@@ -1,0 +1,59 @@
+---
+name: Test the 32-bit driver copies
+# Tries fetching, checking, keeping and deleting them (build_files/mesa32.sh and .github/keep-mesa32.sh), under a name only
+# this test uses.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - build_files/mesa32.sh
+      - build_files/packages.sh
+      - .github/keep-mesa32.sh
+      - .github/workflows/drivers.yml
+      - tests/mesa32.sh
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  drivers:
+    name: Fetch, check, keep and delete
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ORRERY_PREFIX: test-mesa-32bit-
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Get the base
+        run: |
+          base=$(sed -n 's/^ARG BASE_IMAGE=//p' Containerfile)
+          podman pull -q "$base"
+          mkdir out
+          echo "in_base=podman run --rm -v $PWD/build_files:/ctx:ro -v $PWD/tests:/tests:ro -v $PWD/out:/out $base /tests/mesa32.sh" >> "$GITHUB_ENV"
+      - name: From negativo17
+        run: $in_base supplier
+      - name: Keep them, and delete an older copy
+        run: |
+          set -euo pipefail
+          real() { gh release list --limit 200 --json tagName --jq '.[].tagName' | grep -v '^test-' | sort || true; }
+          real > before
+          echo old > old.txt
+          gh release create "${ORRERY_PREFIX}1.0-1.fc45" --target "$GITHUB_SHA" --prerelease --latest=false --notes "A test" old.txt
+          .github/keep-mesa32.sh out
+          .github/keep-mesa32.sh out
+          real | diff before - && echo "ok: nothing else was touched"
+          kept=$(gh release list --limit 200 --json tagName --jq '.[].tagName' | grep "^$ORRERY_PREFIX")
+          [[ $(wc -l <<< "$kept") == 1 && $kept != *1.0-1* ]] && echo "ok: only $kept is left"
+          echo "kept=$kept" >> "$GITHUB_ENV"
+      - name: From the copy
+        run: $in_base copies "https://github.com/$GITHUB_REPOSITORY/releases/download/$kept"
+      - name: Delete this test's copies
+        if: always()
+        run: |
+          gh release list --limit 200 --json tagName --jq '.[].tagName' | grep "^$ORRERY_PREFIX" |
+            while read -r tag; do gh release delete "$tag" --cleanup-tag --yes < /dev/null; done || true

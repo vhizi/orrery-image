@@ -124,6 +124,10 @@ build $target_image=image_name $tag=default_tag:
     LABELS+=("--label" "org.opencontainers.image.title={{ image_name }}")
     LABELS+=("--label" "org.opencontainers.image.vendor={{ repo_organization }}")
 
+    # The 32-bit graphics drivers have to match the base, so ask the base which ones it needs and fetch them first.
+    base=${BASE_IMAGE:-$(sed -n 's/^ARG BASE_IMAGE=//p' Containerfile)}
+    podman run --rm --pull=newer -v "$PWD/build_files:/ctx:ro,z" -v "$PWD/mesa32:/mesa32:z" "$base" /ctx/mesa32.sh /mesa32
+
     # This actually builds the image!
     PODMAN_BUILD_ARGS=("${BUILD_ARGS[@]}" "${LABELS[@]}" --pull=newer --tag "${target_image}:${tag}" --file Containerfile)
 

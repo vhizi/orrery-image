@@ -82,6 +82,14 @@ jobs:
             ${IMAGE_NAME} \
             ${DEFAULT_TAG}
 
+      - name: Hold on to the 32-bit graphics drivers it used
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mesa32
+          path: mesa32/*.rpm
+          if-no-files-found: ignore
+          retention-days: 3
+
       # https://github.com/coreos/chunkah for more info
       - name: Rechunk with Chunkah
         id: rechunk
@@ -181,3 +189,25 @@ jobs:
       tag: ${{ needs.build_push.outputs.test_tag }}
       digest: ${{ needs.build_push.outputs.digest }}
       known_good_tag: ${{ needs.build_push.outputs.stream == 'bespoke' && 'bespoke-known-good' || 'known-good' }}
+
+  # Their supplier deletes old versions, so keep what a good build used. build_files/mesa32.sh explains.
+  keep_drivers:
+    name: Keep the 32-bit graphics drivers
+    needs: known_good
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Get the ones this build used
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mesa32  # not "name", which fails when a base with its own Steam left nothing to keep
+          merge-multiple: true
+          path: mesa32
+      - name: Keep them, and delete the ones the base has moved past
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: .github/keep-mesa32.sh mesa32
