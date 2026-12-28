@@ -62,6 +62,8 @@ sounds() { # sounds theme set
 
 booted
 prepare; enter
+# On a Bazzite base Steam opens by itself, and its windows would land in the photos
+guest 'pkill -u tester -f steam; sleep 3; pkill -KILL -u tester -f steam'
 guest 'grep -A3 -E "^\[Event/(messageWarning|deviceAdded|deviceRemoved|notification)\]" /usr/share/knotifications6/plasma_workspace.notifyrc' > "$out/events.txt"
 # Something has to keep the sound output running, or its first moments are lost and the recording has gaps.
 user pacat --playback /dev/zero; sleep 2; as_user wpctl status | sed -n '/Sinks/,/Sources/p'
