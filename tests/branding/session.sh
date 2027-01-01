@@ -30,6 +30,14 @@ check "a new terminal shows Orrery's banner" [ "$(banner | grep -c '^  Orrery 45
 check "and no other one" [ "$(banner | grep -ciE 'bazzite|ujust|universal blue')" = 0 ]
 as_user orrery-motd off; check "orrery-motd off hides it" [ -z "$(banner)" ]
 as_user orrery-motd on; check "orrery-motd on brings it back" [ -n "$(banner)" ]
+# On a Bazzite base: its Portal and announcements don't open at sign-in, and Steam still does.
+opened() { as_user systemctl --user show -p LoadState,ActiveEnterTimestamp "$1" | tr '\n' ' '; }
+if guest 'grep -rqs bazzite /etc/xdg/autostart'; then
+  for app in portal announcement; do
+    unit="'app-bazzite\\x2d$app@autostart.service'"; echo "   $app: $(opened "$unit")"
+    check "Bazzite's $app doesn't open" grep -q 'LoadState=masked' <(opened "$unit")
+  done
+fi
 switch_to riso; shot riso-switched
 guest 'loginctl terminate-user tester'; sleep 5
 greeter

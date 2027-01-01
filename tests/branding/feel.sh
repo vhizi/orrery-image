@@ -2,6 +2,8 @@
 # Cursors and sounds on a throwaway virtual machine, in Calm companion and then in Riso print without signing out.
 # Usage: tests/branding/feel.sh disk.raw key output-folder
 set -uo pipefail
+# The usual virtual screen draws the pointer by itself, where a photo can't see it. This one can't, so KDE has to.
+display=VGA,edid=on,xres=1920,yres=1080,vgamem_mb=64
 source "$(dirname "$0")/vm.sh" "$@"
 theirs=$(cd "$here/../../branding/kde" && pwd)
 names=(left_ptr pointer text wait progress move ns-resize ew-resize nesw-resize nwse-resize not-allowed)
@@ -20,8 +22,8 @@ cursors() { # cursors theme cursor-theme size
     x=$((160 * i + 80)); check "$1 at $3 px: ${names[i]}" at "$1-$3-${names[i]}" "$2" "${names[i]}" "$3" "$x" 500
   done
   if [[ $3 == 24 ]]; then
-    for i in 3 4; do # the two that turn
-      for _ in 1 2 3 4 5; do sleep 0.13; at "$1-turning" "$2" "${names[i]}" 24 $((160 * i + 80)) 500; done | grep -o 'frame [0-9]*' | sort -u > "$work/frames"
+    for i in 3 4; do # the two that turn. Uneven waits, so they can't keep meeting the same picture
+      for wait in 0.13 0.31 0.07 0.22 0.17 0.41 0.1 0.27; do sleep $wait; at "$1-turning" "$2" "${names[i]}" 24 $((160 * i + 80)) 500; done | grep -o 'frame [0-9]*' | sort -u > "$work/frames"
       check "$1: ${names[i]} turns ($(paste -sd, "$work/frames"))" [ "$(wc -l < "$work/frames")" -ge 3 ]
     done
     point 80 700 click; point 240 333 click; sleep 1
@@ -59,9 +61,9 @@ sounds() { # sounds theme set
 }
 
 booted
-# The virtual screen normally draws the pointer by itself, where a photo can't see it. For this test KDE draws it.
-guest 'mkdir -p /etc/systemd/user/plasma-kwin_wayland.service.d; printf "[Service]\nEnvironment=KWIN_FORCE_SW_CURSOR=1\n" > /etc/systemd/user/plasma-kwin_wayland.service.d/test.conf'
 prepare; enter
+# On a Bazzite base Steam opens by itself, and its windows would land in the photos
+guest 'pkill -u tester -f steam; sleep 3; pkill -KILL -u tester -f steam'
 guest 'grep -A3 -E "^\[Event/(messageWarning|deviceAdded|deviceRemoved|notification)\]" /usr/share/knotifications6/plasma_workspace.notifyrc' > "$out/events.txt"
 # Something has to keep the sound output running, or its first moments are lost and the recording has gaps.
 user pacat --playback /dev/zero; sleep 2; as_user wpctl status | sed -n '/Sinks/,/Sources/p'
