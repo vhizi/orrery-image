@@ -26,7 +26,7 @@ done
 # The lock screen: one for every theme. KDE looks for it in a "shell" package, not in the look-and-feel ones. It isn't allowed
 # to open other files, so each theme's values are put into its code here, straight from kde/lockscreen-theme/.
 L=$S/plasma/shells/org.orrery.lockscreen
-mkdir -p "$S/plasma/shells" && cp -r "$B/kde/lockscreen" "$L"
+mkdir -p "$L" && cp -r "$B/kde/lockscreen/." "$L/"
 mkdir -p "$L/contents/lockscreen/marks" && cp "$B"/logo/themes/orrery-mark-*.svg "$L/contents/lockscreen/marks/"
 {
   echo ".pragma library"
