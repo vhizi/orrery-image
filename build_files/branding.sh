@@ -4,7 +4,8 @@ set -ouex pipefail
 
 # Plymouth draws the start-up screen. Its "script" add-on isn't in the base; "label" draws the text.
 /ctx/packages.sh -y install --setopt=install_weak_deps=False plymouth-plugin-script plymouth-plugin-label
-cp -r /ctx/branding/plymouth/orrery /usr/share/plymouth/themes/orrery
+mkdir -p /usr/share/plymouth/themes/orrery
+cp -r /ctx/branding/plymouth/orrery/. /usr/share/plymouth/themes/orrery/
 chmod -R u=rwX,go=rX /usr/share/plymouth/themes/orrery
 plymouth-set-default-theme orrery
 [[ $(plymouth-set-default-theme) == orrery ]]
