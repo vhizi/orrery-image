@@ -33,6 +33,6 @@ cd /usr/lib/systemd
 link() { mkdir -p "$1.wants" && ln -sf "../$2" "$1.wants/$2"; }
 (cd system && link sysinit.target orrery-boot-deadline.timer && link sysinit.target orrery-boot-announce.service \
   && link multi-user.target orrery-boot-settle.service \
-  && link multi-user.target orrery-update-trial.service)
+  && link multi-user.target orrery-update-trial.service && link multi-user.target orrery-start-options.service)
 (cd user && link graphical-session.target orrery-boot-report.service)
 systemd-analyze verify --man=no system/orrery-*.service system/orrery-*.timer system/bootc-fetch-apply-updates.timer

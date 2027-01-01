@@ -1,0 +1,15 @@
+# What an older install is updated to. Made on the test runner, and never published.
+ARG BASE
+FROM scratch AS ctx
+COPY build_files /
+COPY system_files /system_files
+COPY branding /branding
+
+# Exactly what's published today.
+FROM ${BASE} AS today
+RUN echo today > /usr/share/orrery-test
+
+# The same with this branch's changes.
+FROM ${BASE} AS fixed
+RUN --mount=type=bind,from=ctx,source=/,target=/ctx --mount=type=tmpfs,dst=/tmp \
+    cp -af /ctx/system_files/. / && /ctx/boot-health.sh && echo fixed > /usr/share/orrery-test
