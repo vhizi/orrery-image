@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Someone who installed Orrery before its branding, and whose updates came from the old updater (rpm-ostree's). Do they get the
 # start-up screen, compression and Orrery's lock screen, and keep their own choices?
+# FROM=bazzite: they started on the Bazzite-based Orrery and switched by hand, as Harvey did, so their account has its pins.
 # The disk has the older image on it, and the update is at 10.0.2.2:5000/orrery:offered.
 # Usage: tests/old-install.sh disk.raw key output-folder
 set -uo pipefail
@@ -19,7 +20,7 @@ restart() { # restart name: photographs the whole start
   greeter
 }
 lock_up() { # the way Harvey did it, with a picture every half second
-  monitor 'sendkey meta_l-l'; for n in $(seq -w 1 16); do shot "$1-$n"; done
+  shot "$1-00"; monitor 'sendkey meta_l-l'; for n in $(seq -w 1 40); do monitor "screendump $out/$1-$n.png -f png"; sleep 0.1; done; sleep 2
   check "$1: Super+L locks it" is_locked
   type_in "$password"; sleep 1; shot "$1-asking"; monitor 'sendkey ret'; check "$1: the password opens it" is_open; sleep 2
 }
@@ -34,17 +35,26 @@ tell() { # everything that could decide which lock screen and which pins
     echo '## locker'; journalctl -b --no-pager -o short-monotonic | grep -iE 'kscreenlocker|lockscreen|greet'" > "$out/$1.txt" 2>&1
 }
 options() { guest 'cat /proc/cmdline' | tr ' ' '\n' | grep -cxE 'rhgb|quiet|panic=30'; }
+only_ours() { python3 "$here/../old-install/seen-behind.py" "$out/$1-00.png" "$out/$1-40.png" "$out/$1"-??.png; }
+pins() { guest 'grep -h ^launchers= /home/tester/.config/plasma-org.kde.plasma.desktop-appletsrc'; }
 splash() { guest 'journalctl -b -o cat --no-pager | grep -q "Started.*Show Plymouth Boot Screen" && grep -qw rhgb /proc/cmdline'; }
 
 # 1. The older version, in everyday use
 prepare; enter; shot 1-desktop
 as_user kwriteconfig6 --file kscreenlockerrc --group Daemon --key Timeout 17
-lock_up 1-lock; tell 1-before
+lock_up 1-lock
+# Their own app, pinned by hand, next to what's pinned already. And one that isn't there.
+guest 'printf "[Desktop Entry]\nType=Application\nName=My own\nExec=true\nIcon=face-smile\n" > /usr/local/my-own; install -D -o tester -g tester /usr/local/my-own /home/tester/.local/share/applications/my-own.desktop; chown -R tester: /home/tester/.local'
+pin_script='for (const p of panels()) for (const w of p.widgets("org.kde.plasma.icontasks")) { w.currentConfigGroup = ["General"]; w.writeConfig("launchers", String(w.readConfig("launchers")).split(",").concat(["applications:my-own.desktop", "applications:not-there.desktop"])); }'
+ssh -i "$key" -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1 'cat > /var/tmp/pin.js; chmod 644 /var/tmp/pin.js' <<< "$pin_script"
+as_user 'bash -c "busctl --user call org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell evaluateScript s \"\$(cat /var/tmp/pin.js)\""'; sleep 3
+shot 1-desktop-pins; echo "note: pinned before: $(pins)"; tell 1-before
 check "the older version has no branding" guest '! test -e /usr/share/plasma/shells/org.orrery.lockscreen'
 
 # 2. Its own updater fetches the new one
 guest 'mkdir -p /etc/containers/registries.conf.d; printf "[[registry]]\nlocation = \"10.0.2.2:5000\"\ninsecure = true\n" > /etc/containers/registries.conf.d/99-test.conf
-  systemctl start rpm-ostreed-automatic.service; for _ in $(seq 180); do [ -e /run/ostree/staged-deployment ] && break; sleep 5; done; journalctl -u rpm-ostreed-automatic --no-pager -o cat | tail -20; rpm-ostree status' > "$out/2-update.txt" 2>&1
+  if [ "'"${FROM:-bespoke}"'" = bazzite ]; then bootc switch 10.0.2.2:5000/orrery:offered; else systemctl start rpm-ostreed-automatic.service; fi
+  for _ in $(seq 180); do [ -e /run/ostree/staged-deployment ] && break; sleep 5; done; journalctl -u rpm-ostreed-automatic --no-pager -o cat | tail -20; rpm-ostree status' > "$out/2-update.txt" 2>&1
 check "the old updater has it waiting" guest 'test -e /run/ostree/staged-deployment'
 guest 'test -e /run/ostree/staged-deployment' || exit 1 # nothing after this would mean anything
 restart 2-first-start
@@ -52,6 +62,11 @@ check "the new version started" guest "grep -qx '${WANT:?}' /usr/share/orrery-te
 echo "note: on the first start it has $(options) of the 3 start-up options"
 shot 2-sign-in; enter; shot 2-desktop
 lock_up 2-lock; tell 2-after
+echo "note: pinned after: $(pins)"
+check "pins to apps that aren't there are gone" bash -c '! grep -qE "not-there|lutris" <<< "$1"' - "$(pins)"
+check "and their own pin stays" grep -q 'my-own.desktop' <<< "$(pins)"
+check "with System Settings or the file manager" grep -qE 'systemsettings|filemanager|dolphin' <<< "$(pins)"
+check "KDE's own picture never shows behind the lock screen" only_ours 2-lock
 
 # 3. The start after that
 restart 3-second-start; enter; shot 3-desktop; lock_up 3-lock; tell 3-after
@@ -62,6 +77,7 @@ check "compression is on" guest 'findmnt -no OPTIONS --target /var | grep -q com
 check "there are still two versions in the boot menu" [ "$(guest 'ls /boot/loader/entries/*.conf | wc -l')" = 2 ]
 check "the lock screen is Orrery's" guest 'tr "\0" "\n" < /proc/$(pgrep -u tester -x kwin_wayland | head -1)/environ | grep -qx PLASMA_DEFAULT_SHELL=org.orrery.lockscreen'
 check "the lock screen had no faults" guest '! journalctl -b --no-pager -o cat | grep -i "kscreenlocker_greet" | grep -iE "error|crash|failed|falling back"'
+check "nor on the next start" only_ours 3-lock
 check "their own lock setting is kept" [ "$(as_user kreadconfig6 --file kscreenlockerrc --group Daemon --key Timeout)" = 17 ]
 
 # 4. Taking one out again is a choice, and it stays out

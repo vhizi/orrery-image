@@ -12,4 +12,5 @@ RUN echo today > /usr/share/orrery-test
 # The same with this branch's changes.
 FROM ${BASE} AS fixed
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx --mount=type=tmpfs,dst=/tmp \
-    cp -af /ctx/system_files/. / && /ctx/boot-health.sh && echo fixed > /usr/share/orrery-test
+    cp -af /ctx/system_files/. / && /ctx/boot-health.sh && \
+    cp -r /ctx/branding/kde/lockscreen/. /usr/share/plasma/shells/org.orrery.lockscreen/ && chmod -R u=rwX,go=rX /usr/share/plasma/shells/org.orrery.lockscreen && echo fixed > /usr/share/orrery-test
