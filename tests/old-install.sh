@@ -64,6 +64,9 @@ shot 2-sign-in; enter; shot 2-desktop
 lock_up 2-lock; tell 2-after
 echo "note: pinned after: $(pins)"
 check "pins to apps that aren't there are gone" bash -c '! grep -qE "not-there|lutris" <<< "$1"' - "$(pins)"
+icon=$(guest 'sed -n "/^plugin=org.kde.plasma.kickoff/,/^plugin=/s/^icon=//p" /home/tester/.config/plasma-org.kde.plasma.desktop-appletsrc')
+echo "note: the start button's icon: ${icon:-the default}"
+check "the start button's icon exists" guest "find /usr/share/icons -name '${icon:-start-here-kde-symbolic}.*' | grep -q ."
 check "and their own pin stays" grep -q 'my-own.desktop' <<< "$(pins)"
 check "with System Settings or the file manager" grep -qE 'systemsettings|filemanager|dolphin' <<< "$(pins)"
 check "KDE's own picture never shows behind the lock screen" only_ours 2-lock
