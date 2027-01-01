@@ -77,7 +77,7 @@ keep() {
   guest 'for c in "cat /usr/share/orrery-test" "grub2-editenv /boot/grub2/grubenv list" "bootc status" \
     "cat /var/lib/orrery/boot-health/rejected.jsonl" "journalctl --list-boots --no-pager" "cat /proc/cmdline" \
     "systemctl --failed --no-pager" "findmnt /boot" "grep -n boot_counter /boot/grub2/grub.cfg" "ls -l /boot/grub2"; do echo "### $c"; $c 2>&1; echo; done
-    echo "### health journal"; journalctl --no-pager -o short-iso -u "greenboot*" -u "orrery-*" -u rpm-ostreed-automatic' \
+    echo "### health journal"; journalctl --no-pager -o short-iso -u "greenboot*" -u "orrery-*" -u bootc-fetch-apply-updates' \
     > "$out/$1.txt" 2>/dev/null || true
 }
 finish() {
@@ -209,8 +209,8 @@ undone() {
     is "$(guest cat /var/lib/orrery/boot-health/rejected.jsonl | jq -r --arg d "$bad_digest" 'select(.digest == $d) | .reason')" "$2"
   check "[$bad] Settings are unchanged" guest 'grep -qx "my settings" /etc/orrery-test-setting'
   check "[$bad] The user's file is unchanged" guest 'grep -qx "my file" /home/tester/keep.txt'
-  check "[$bad] The update timer is on" guest 'systemctl is-active rpm-ostreed-automatic.timer'
-  guest 'systemctl start rpm-ostreed-automatic.service' || true
+  check "[$bad] The update timer is on" guest 'systemctl is-active bootc-fetch-apply-updates.timer'
+  guest 'systemctl start bootc-fetch-apply-updates.service' || true
   check "[$bad] The automatic updater doesn't install it again" \
     is "$(guest bootc status --json | jq -r '.status.staged.image.imageDigest // "nothing waiting"')" "nothing waiting"
   check "[$bad] Signing in reaches the desktop" sign_in
@@ -220,6 +220,7 @@ undone() {
   check "[$bad] The user is told" guest 'test -s /home/tester/.local/state/orrery/boot-health-told'
 }
 
+updaters() { guest "$(cat "$(dirname "$0")/updaters.sh")"; }
 # clean version   That good update started once, passed, and nothing went wrong.
 clean() {
   local health
@@ -231,6 +232,7 @@ clean() {
   check "[$1] One start, and no restarts" is "$(($(guest 'journalctl --list-boots --no-pager -q | wc -l') - starts))" 1
   check "[$1] The checks passed" is "$(grep -c 'health-check passed' <<< "$health")" 1
   check "[$1] No check failed" is "$(grep -cE 'Greenboot error|required script error' <<< "$health")" 0
+  check "[$1] There's one automatic updater, bootc's" is "$(updaters)" bootc-fetch-apply-updates.timer
   check "[$1] Nothing was rejected" guest 'test ! -e /var/lib/orrery/boot-health/rejected.jsonl'
 }
 if [[ ${HELD:-no} == yes ]]; then
@@ -511,8 +513,14 @@ exit "$failed"
 ;;
 later)
 say "== 3. A newer, fixed version =="
+guest 'systemctl unmask rpm-ostreed-automatic.timer rpm-ostreed-automatic.service && systemctl start rpm-ostreed-automatic.timer' || true
+check "With the other updater switched back on, this test notices" is "$(updaters)" "bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer"
+guest 'systemctl stop rpm-ostreed-automatic.timer; systemctl mask rpm-ostreed-automatic.timer rpm-ostreed-automatic.service' || true
 offer fixed
-check "The automatic updater still installs newer versions" guest 'systemctl start rpm-ostreed-automatic.service'
+id=$(boot_id)
+check "The automatic updater still installs newer versions" guest 'systemctl start bootc-fetch-apply-updates.service'
+sleep 90
+check "It doesn't restart the PC by itself" is "$(boot_id)" "$id"
 check "The fixed version is waiting" is "$(guest bootc status --json | jq -r .status.staged.image.imageDigest)" "$(digest fixed)"
 restart || die "the fixed version didn't start"
 check "The fixed version is running" is "$(version)" fixed

@@ -59,6 +59,8 @@ jobs:
           - {id: "btrfs-stuck", name: "/boot inside btrfs: gets stuck", machine: new, layout: btrfs-boot, scenario: stuck, versions: "good stuck", greenboot: "on"}
           - {id: "lost-count", name: "Without the count, a crash is never undone", machine: new, scenario: lost-count, versions: "good crash", greenboot: "on"}
           - {id: "off", name: "With greenboot off, the test must notice", machine: new, scenario: broken-service, versions: "good broken-service", greenboot: "off"}
+          - {id: "from-today", name: "From today's known-good: good update, 5 starts", machine: new, from: before, scenario: good, versions: "before good", greenboot: "on"}
+          - {id: "from-today-later", name: "From today's known-good: newer version, then a failed check", machine: new, from: before, scenario: later, versions: "before good fixed", greenboot: "on"}
           - {id: "held", name: "Held before Orrery starts, and at a password prompt", machine: new, scenario: good, versions: "held prompt", greenboot: "on", held: "yes"}
 
     steps:
@@ -98,7 +100,7 @@ jobs:
         run: |
           set -euo pipefail
           ssh-keygen -q -t ed25519 -N '' -C throwaway -f key
-          sudo LAYOUT=${{ matrix.layout || 'normal' }} tests/boot-health/make-disk.sh localhost:5000/orrery:start 10.0.2.2:5000/orrery:offered key.pub disk.raw
+          sudo LAYOUT=${{ matrix.layout || 'normal' }} tests/boot-health/make-disk.sh localhost:5000/orrery:${{ matrix.from || 'start' }} 10.0.2.2:5000/orrery:offered key.pub disk.raw
           sudo chown "$USER" disk.raw
           qemu-img convert -O qcow2 disk.raw disk.qcow2
           rm disk.raw

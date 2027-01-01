@@ -200,7 +200,7 @@ ran_ok() {
 }
 # Hardware setup is Bazzite's own, so the bespoke image doesn't have it.
 if [[ $tag == bespoke* ]]; then
-  timer=rpm-ostreed-automatic.timer
+  timer=bootc-fetch-apply-updates.timer
 else
   timer=uupd.timer
   check "Bazzite's hardware setup ran without errors" ran_ok bazzite-hardware-setup.service
@@ -208,6 +208,7 @@ else
     guest '[ "$(cat /etc/bazzite/hws_version)" = "$(sed -n "s/^HWS_VER=//p" /usr/libexec/bazzite-hardware-setup)" ]'
 fi
 check "The start-up health check ran without errors" ran_ok greenboot-healthcheck.service
+check "It's the only automatic updater" is "$(guest "$(cat "$(dirname "$0")/updaters.sh")")" "$timer"
 check "The automatic update timer is running ($timer)" guest "systemctl is-active $timer && systemctl is-enabled $timer"
 guest 'systemctl list-timers --all --no-pager; journalctl --no-pager -u bazzite-hardware-setup -u greenboot-healthcheck' \
   > "$out/3-orrery-services.txt" 2>&1 || true

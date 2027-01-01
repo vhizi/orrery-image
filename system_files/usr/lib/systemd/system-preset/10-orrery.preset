@@ -4,4 +4,6 @@ enable rasdaemon.service
 # A bad update undoes itself (task 05 in the orrery repository).
 enable greenboot-healthcheck.service
 enable greenboot-set-rollback-trigger.service
-enable rpm-ostreed-automatic.timer
+# One automatic updater. Two would wait for each other, and for whoever updates by hand.
+enable bootc-fetch-apply-updates.timer
+disable rpm-ostreed-automatic.timer
