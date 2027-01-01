@@ -10,10 +10,22 @@ plymouth-set-default-theme orrery
 [[ $(plymouth-set-default-theme) == orrery ]]
 
 # The start-up screen runs before the disk is unlocked, so it has to be inside the start-up files. Rebuilt the same way as
-# the base does it: https://github.com/ublue-os/main/blob/main/build_files/initramfs.sh
+# the bases do it: https://github.com/ublue-os/main/blob/main/build_files/initramfs.sh and Bazzite's build-initramfs.sh.
+# Whatever the base's had has to still be there afterwards: Bazzite's can unlock a disk with a security key, for example.
 kernel=$(rpm -q --qf '%{evr}.%{arch}' kernel-core)
+parts() { lsinitrd -m "/usr/lib/modules/$kernel/initramfs.img" | sed '1,/^dracut modules:/d; /^=/,$d' | sort -u; }
+parts > /tmp/parts-before
+grep -qx plymouth /tmp/parts-before
+extra=ostree
+if grep -qx fido2 /tmp/parts-before; then extra+=" fido2"; fi
+# The version changes every day, so it's left out while they're made. Otherwise they'd be downloaded again with every update.
+cp -p /usr/lib/os-release /tmp/os-release
+sed -Ei '/^((OSTREE_)?(IMAGE_)?VERSION|PRETTY_NAME|BUILD_ID|BOOTLOADER_NAME|IMAGE_ID)=/d' /usr/lib/os-release
 export DRACUT_NO_XATTR=1
-dracut --no-hostonly --kver "$kernel" --reproducible --add ostree -f "/usr/lib/modules/$kernel/initramfs.img"
+dracut --no-hostonly --kver "$kernel" --reproducible --add "$extra" -f "/usr/lib/modules/$kernel/initramfs.img"
+cp /tmp/os-release /usr/lib/os-release
+parts > /tmp/parts-after
+if grep -vxFf /tmp/parts-after /tmp/parts-before; then echo "The parts above are missing from the new start-up files" >&2; exit 1; fi
 chmod 0600 "/usr/lib/modules/$kernel/initramfs.img"
 lsinitrd "/usr/lib/modules/$kernel/initramfs.img" > /tmp/initrd.txt
 for file in plymouth/script.so plymouth/label-freetype.so themes/orrery/orrery.script themes/orrery/wordmark.png usr/lib/ostree/ostree-prepare-root; do
