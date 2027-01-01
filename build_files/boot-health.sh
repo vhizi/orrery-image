@@ -26,7 +26,7 @@ ln -sf /dev/null /usr/lib/systemd/system/boot.automount
 # Fedora marks every start as good once someone has been signed in for 2 minutes. The boot menu would then neither count a
 # failed start nor go back from it. Only greenboot may say a start was good.
 mkdir -p /etc/systemd/user
-ln -s /dev/null /etc/systemd/user/grub-boot-success.timer
+ln -sf /dev/null /etc/systemd/user/grub-boot-success.timer
 
 # Ours are linked in /usr, so nothing on the machine can switch them off by accident.
 cd /usr/lib/systemd
