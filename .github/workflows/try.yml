@@ -50,14 +50,7 @@ jobs:
       - name: Split it for smaller updates
         run: just rechunk orrery try
       - name: Check that no source is in it
-        run: |
-          set -euo pipefail
-          mkdir check; podman save --format oci-dir -o check/image orrery:try > /dev/null
-          for layer in check/image/blobs/sha256/*; do
-            { tar -tf "$layer" 2> /dev/null || true; } | grep -E '(^|/)(private|src/services|notifyd/)|\.qml$' | grep -E 'notifyd|orrery-notify|src/services|private/' > found || true
-            if [[ -s found ]]; then echo "::error::A layer has files that should have stayed private."; exit 1; fi
-          done
-          rm -r check; echo "ok: no layer has the services' source"
+        run: try/check-private.sh private orrery:try
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
