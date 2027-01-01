@@ -76,6 +76,8 @@ restart 3-second-start; enter; shot 3-desktop; lock_up 3-lock; tell 3-after
 check "it has all 3 start-up options" [ "$(options)" = 3 ]
 check "the start-up screen is used" splash
 check "each option is there once" guest '! tr " " "\n" < /proc/cmdline | grep -xE "rhgb|quiet|panic=30" | sort | uniq -d | grep .'
+check "the start-up checks pass" guest 'systemctl is-active -q greenboot-healthcheck.service'
+if [ "$WANT" = fixed ]; then check "there's one automatic updater, bootc's" [ "$(guest "$(cat "$here/../updaters.sh")")" = bootc-fetch-apply-updates.timer ]; fi
 check "compression is on" guest 'findmnt -no OPTIONS --target /var | grep -q compress='
 check "there are still two versions in the boot menu" [ "$(guest 'ls /boot/loader/entries/*.conf | wc -l')" = 2 ]
 check "the lock screen is Orrery's" guest 'tr "\0" "\n" < /proc/$(pgrep -u tester -x kwin_wayland | head -1)/environ | grep -qx PLASMA_DEFAULT_SHELL=org.orrery.lockscreen'
