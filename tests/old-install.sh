@@ -21,8 +21,7 @@ restart() { # restart name: photographs the whole start
 lock_up() { # the way Harvey did it, with a picture every half second
   monitor 'sendkey meta_l-l'; for n in $(seq -w 1 16); do shot "$1-$n"; done
   check "$1: Super+L locks it" is_locked
-  monitor 'sendkey spc'; sleep 2; shot "$1-asking"
-  type_in "$password"; monitor 'sendkey ret'; check "$1: the password opens it" is_open; sleep 2
+  type_in "$password"; sleep 1; shot "$1-asking"; monitor 'sendkey ret'; check "$1: the password opens it" is_open; sleep 2
 }
 tell() { # everything that could decide which lock screen and which pins
   guest "echo '## start'; cat /proc/cmdline /usr/share/orrery-test; findmnt -l -t btrfs -no TARGET,OPTIONS; rpm-ostree status; cat /boot/loader/entries/*.conf; ls -la /boot/loader/entries/
@@ -45,8 +44,9 @@ check "the older version has no branding" guest '! test -e /usr/share/plasma/she
 
 # 2. Its own updater fetches the new one
 guest 'mkdir -p /etc/containers/registries.conf.d; printf "[[registry]]\nlocation = \"10.0.2.2:5000\"\ninsecure = true\n" > /etc/containers/registries.conf.d/99-test.conf
-  systemctl start rpm-ostreed-automatic.service; journalctl -u rpm-ostreed-automatic --no-pager -o cat | tail -20; rpm-ostree status' > "$out/2-update.txt" 2>&1
+  systemctl start rpm-ostreed-automatic.service; for _ in $(seq 180); do [ -e /run/ostree/staged-deployment ] && break; sleep 5; done; journalctl -u rpm-ostreed-automatic --no-pager -o cat | tail -20; rpm-ostree status' > "$out/2-update.txt" 2>&1
 check "the old updater has it waiting" guest 'test -e /run/ostree/staged-deployment'
+guest 'test -e /run/ostree/staged-deployment' || exit 1 # nothing after this would mean anything
 restart 2-first-start
 check "the new version started" guest "grep -qx '${WANT:?}' /usr/share/orrery-test"
 echo "note: on the first start it has $(options) of the 3 start-up options"
