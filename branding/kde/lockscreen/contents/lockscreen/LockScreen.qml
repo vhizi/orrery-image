@@ -38,6 +38,9 @@ Item {
     implicitWidth: 800
     implicitHeight: 600
 
+    // KDE puts its own wallpaper behind every lock screen. Without this it shows while ours fades in, and on a slow machine that
+    // can take seconds.
+    Rectangle { anchors.fill: parent; color: root.theme.background }
     LockScreenUi {
         anchors.fill: parent
         theme: root.theme

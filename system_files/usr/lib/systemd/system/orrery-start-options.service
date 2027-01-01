@@ -1,0 +1,13 @@
+[Unit]
+Description=Add start-up options this machine missed
+# After the checks, so an update that's about to be undone changes nothing, and before the updater looks for another.
+After=greenboot-healthcheck.service
+Requisite=greenboot-healthcheck.service
+Before=bootc-fetch-apply-updates.service
+RequiresMountsFor=/boot /var
+ConditionPathExists=/run/ostree-booted
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/orrery/start-options

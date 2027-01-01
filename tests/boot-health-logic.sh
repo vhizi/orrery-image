@@ -215,8 +215,9 @@ timer enabled; want "Update timer neither running nor waiting: fails" 1 "is off"
 timer active; want "Update timer switched off for next time: fails" 1 "is off" -
 
 # The rule: no required check may depend on the internet. This catches the obvious ways; tests/boot-health.sh proves it.
+# The one line that only names the update timer isn't using anything.
 online=$(grep -nEw 'curl|wget|ping|skopeo|podman|dig|nslookup|getent|nm-online|network-online|nmcli|bootc|rpm-ostree' \
-  system_files/usr/lib/greenboot/check/required.d/* | grep -vE ':[0-9]+:[[:space:]]*#')
+  system_files/usr/lib/greenboot/check/required.d/* | grep -vE ':[0-9]+:[[:space:]]*#' | grep -vE ':timer=bootc-fetch-apply-updates\.timer$')
 [[ -z $online ]]; code=$?; got=$online; want "No required check uses the internet" 0 "" -
 
 # Stuck, but someone is signed in: never restart. The stand-in for sleep lets the start finish after a long wait, which is

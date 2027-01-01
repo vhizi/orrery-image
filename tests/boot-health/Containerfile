@@ -13,6 +13,10 @@ FROM ${BASE} AS start
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx --mount=type=tmpfs,dst=/tmp \
     cp -af /ctx/system_files/. / && /ctx/boot-health.sh && echo start > /usr/share/orrery-test
 
+# Exactly what people have today, to update from.
+FROM ${BASE} AS before
+RUN echo start > /usr/share/orrery-test
+
 FROM ${START} AS good
 RUN echo good > /usr/share/orrery-test
 

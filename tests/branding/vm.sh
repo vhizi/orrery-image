@@ -31,6 +31,7 @@ prepare() { # an account to sign in with
   for _ in $(seq 60); do guest 'systemctl is-active -q graphical.target' && break; sleep 2; done; sleep 10; shot prepare-first
   guest "useradd -m tester; echo 'tester:$password' | chpasswd; touch /etc/plasma-setup-done
     rm -f /etc/plasmalogin.conf.d/99-plasma-setup.conf; systemctl restart display-manager" > "$out/prepare.txt" 2>&1
+  guest 'id tester' > /dev/null || { echo "FAIL: the test account couldn't be made"; cat "$out/prepare.txt"; exit 1; }
   sleep 5; greeter; shot prepare-second
   # A black picture is a few kilobytes.
   if [ "$(stat -c %s "$out/prepare-second.png")" -lt 20000 ]; then echo "FAIL: the sign-in screen is black"; exit 1; fi

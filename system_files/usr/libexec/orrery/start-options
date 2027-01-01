@@ -1,0 +1,25 @@
+#!/usr/bin/bash
+# Adds Orrery's start-up options (/usr/lib/bootc/kargs.d/*-orrery-*.toml) to a machine that missed them.
+# Only bootc reads those files, and it only adds what the new version has and the running one doesn't. So when rpm-ostree
+# installs an update, its new options are missed, and no later update adds them.
+# ostree's own command does the editing, and they count from the next start. Each option is only ever added once, so someone who
+# takes one out again keeps it that way.
+set -euo pipefail
+state=/var/lib/orrery/start-options
+# ostree finds the boot menu entry to change by counting versions, and one that's waiting would put the count out.
+if [[ -e /run/ostree/staged-deployment ]]; then echo "An update is waiting, so this can wait for the next start."; exit 0; fi
+mapfile -t wanted < <(sed -nE 's/^kargs *= *\[(.*)\] *$/\1/p' /usr/lib/bootc/kargs.d/*-orrery-*.toml | grep -oE '"[^"]+"' | tr -d '"')
+read -ra running < /proc/cmdline
+has() { local x=$1 y; shift; for y; do [[ $x == "$y" ]] && return; done; return 1; }
+done=(); if [[ -e $state ]]; then mapfile -t done < "$state"; fi
+add=() seen=()
+for option in "${wanted[@]}"; do
+  has "$option" "${done[@]}" && continue
+  seen+=("$option")
+  has "$option" "${running[@]}" || add+=("--append-if-missing=$option")
+done
+if ((${#seen[@]} == 0)); then exit 0; fi
+if ((${#add[@]})); then ostree admin kargs edit-in-place "${add[@]}"; echo "Added for the next start: ${add[*]#*=}"; fi
+mkdir -p "${state%/*}"
+printf '%s\n' "${done[@]}" "${seen[@]}" | sed '/^$/d' > "$state.new"
+mv "$state.new" "$state"

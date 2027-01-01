@@ -1,8 +1,7 @@
 #!/usr/bin/bash
 # If updates were off, a bad update could stop every later fix from arriving.
-# The timer waits for the internet before it starts, and being offline must never undo an update. So a timer that's
-# waiting its turn is as good as a running one. It gets a minute to become either.
-timer=rpm-ostreed-automatic.timer
+# Being offline must never undo an update, and a timer may be made to wait for the internet. So one that's waiting its turn is as good as a running one. It gets a minute to become either.
+timer=bootc-fetch-apply-updates.timer
 for _ in $(seq 60); do
   if systemctl is-enabled --quiet "$timer"; then
     if systemctl is-active --quiet "$timer"; then exit 0; fi
