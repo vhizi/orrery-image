@@ -44,6 +44,9 @@ jobs:
         run: find private -mindepth 1 -maxdepth 1 ! -name services ! -name kwin -exec rm -rf {} +
       - name: Build
         run: podman build --pull=newer -f try/Containerfile -t orrery:try --label "org.opencontainers.image.version=try.$(date -u +%Y%m%d)-${GITHUB_SHA::7}" .
+      - name: Check that everything Harvey is asked to use is there
+        run: |
+          podman run --rm --network=none orrery:try bash -c 'for c in notify-send orrery-notify konsole spectacle flatpak bootc; do command -v $c > /dev/null || { echo "::error::$c is missing"; bad=1; }; done; exit ${bad:-0}'
       - name: Split it for smaller updates
         run: just rechunk orrery try
       - name: Check that no source is in it
