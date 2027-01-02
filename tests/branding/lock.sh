@@ -83,5 +83,41 @@ done
 
 switch_to riso
 try riso
+
+# A picture they picked themselves wins over the theme's. Theirs here is plain green, which no theme is.
+guest 'python3 - <<"P"
+import struct, zlib
+def part(kind, data): return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+row = b"\0" + b"\x10\xe0\x30" * 640
+open("/home/tester/my picture.png", "wb").write(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", 640, 360, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress(row * 360)) + part(b"IEND", b""))
+P
+chown tester: "/home/tester/my picture.png"'
+lock_config() { as_user kwriteconfig6 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image --group General --key Image "$@"; }
+green() { python3 -c "from PIL import Image; import sys
+r, g, b = Image.open(sys.argv[1]).convert('RGB').resize((64, 36), Image.BOX).getpixel((6, 28))
+print('   the corner is', r, g, b); sys.exit(not (g > 40 and g > 1.3 * r and g > 1.3 * b))" "$out/$1.png"; }
+theirs_or_ours() { # name theirs|ours what
+  lock; shot "picture-$1"; monitor 'sendkey spc'; sleep 2; shot "picture-$1-asking"
+  if [ "$2" = theirs ]; then check "$3" green "picture-$1"; check "$3, while asking for the password" green "picture-$1-asking"
+  else check "$3" eval "! green picture-$1"; fi
+  type_in "$password"; monitor 'sendkey ret'; check "picture $1: the password opens it" is_open; sleep 1
+}
+theirs_or_ours none ours "without a picture of their own, it's the theme's"
+lock_config "'file:///home/tester/my picture.png'"; theirs_or_ours picked theirs "a picture they picked wins"
+switch_to calm; theirs_or_ours other-theme theirs "and still does after changing the theme"
+lock_config --delete "''"; theirs_or_ours cleared ours "clearing it brings the theme's back"
+# Old defaults that got saved in an account, pointing at a green picture so they'd show if they counted.
+guest 'for d in wallpapers backgrounds; do cp -r /usr/share/$d /var/tmp/$d; cp "/home/tester/my picture.png" /var/tmp/$d/convergence.png; mount --bind /var/tmp/$d /usr/share/$d; done
+  mkdir -p /var/tmp/wallpapers/Fedora; rm -rf /var/tmp/wallpapers/Fedora/*; mkdir -p /var/tmp/wallpapers/Fedora/contents/images; cp "/home/tester/my picture.png" /var/tmp/wallpapers/Fedora/contents/images/640x360.png
+  echo "{\"KPackageStructure\":\"Wallpaper/Images\",\"KPlugin\":{\"Id\":\"Fedora\",\"Name\":\"Fedora\"}}" > /var/tmp/wallpapers/Fedora/metadata.json; chmod -R a+rX /var/tmp/wallpapers /var/tmp/backgrounds'
+lock_config file:///usr/share/wallpapers/convergence.png; theirs_or_ours bazzite ours "Bazzite's old default doesn't count as picked"
+lock_config file:///usr/share/wallpapers/Fedora/; theirs_or_ours fedora ours "nor does Fedora's"
+lock_config file:///home/tester/gone.png; theirs_or_ours gone ours "nor a picture that isn't there any more"
+# The same green file under a name that is a real choice, to show the test would have seen it.
+guest 'cp "/home/tester/my picture.png" /var/tmp/wallpapers/a-real-choice.png; chmod a+r /var/tmp/wallpapers/*.png'
+lock_config file:///usr/share/wallpapers/a-real-choice.png; theirs_or_ours system theirs "one picked from the system's own pictures does"
+as_user kwriteconfig6 --file kscreenlockerrc --group Greeter --key WallpaperPlugin org.kde.color
+as_user kwriteconfig6 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.color --group General --key Color 16,224,48
+theirs_or_ours colour theirs "so does a plain colour"
 guest 'journalctl -b --no-pager -o cat | grep -iE "kscreenlocker|lockscreen" | sort | uniq -c | sort -rn | head -40' | tee "$out/log.txt"
 exit "$failed"

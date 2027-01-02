@@ -23,6 +23,9 @@ for d in "$B"/kde/wallpapers/Orrery*; do
   cp "$B/wallpapers/$stem-1920x1080.jpg" "$S/wallpapers/$n/contents/screenshot.jpg"
 done
 
+# What KDE has behind the lock screen until someone picks a picture. It's outside the wallpapers folder, so nobody is offered it twice.
+mkdir -p "$S/orrery" && ln -sfn ../wallpapers/OrreryCalmCompanion "$S/orrery/lock-default"
+
 # The lock screen: one for every theme. KDE looks for it in a "shell" package, not in the look-and-feel ones. It isn't allowed
 # to open other files, so each theme's values are put into its code here, straight from kde/lockscreen-theme/.
 L=$S/plasma/shells/org.orrery.lockscreen

@@ -1,0 +1,8 @@
+# What KDE has behind the lock screen until someone picks a picture. Orrery's lock screen shows the theme's own instead, and
+# knows from this name that nobody picked one. Clearing a picture in KDE's settings comes back to this.
+[Greeter]
+WallpaperPlugin=org.kde.image
+
+[Greeter][Wallpaper][org.kde.image][General]
+Image=file:///usr/share/orrery/lock-default/
+PreviewImage=file:///usr/share/orrery/lock-default/
