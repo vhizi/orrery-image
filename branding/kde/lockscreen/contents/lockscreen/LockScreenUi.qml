@@ -22,6 +22,13 @@ Item {
     id: ui
 
     required property var theme
+    property Item ownPicture: null // the picture the person picked, in place of the theme's
+    onOwnPictureChanged: if (ownPicture) {
+        ownPicture.anchors.fill = undefined;
+        ownPicture.parent = sky;
+        ownPicture.z = 1; // over the theme's
+        ownPicture.anchors.fill = sky;
+    }
 
     // The design is drawn at 1920x1080. Everything is measured in its pixels.
     readonly property real u: Math.min(width / 1920, height / 1080) || 1

@@ -27,7 +27,32 @@ Item {
         category: "KDE"
         location: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation) + "/kdeglobals"
     }
+    // A picture the person picked for their lock screen in KDE's settings wins over the theme's. KDE has already loaded it: it's the
+    // "wallpaper" it puts behind every lock screen. Orrery's own default, the ones Fedora and Bazzite had before it, and a picture that
+    // isn't there any more don't count as picked.
+    property Item ownPicture: null
+    readonly property var notPicked: [/^\/usr\/share\/orrery\/lock-default(\/|$)/, /^\/usr\/share\/wallpapers\/(Fedora|Default|Next)(\/|$)/, /^\/usr\/share\/backgrounds\/(default|f\d+)/,
+        /^\/usr\/share\/(wallpapers|backgrounds)\/(convergence|bazzite|ublue|deck|vgui|steamdeck)/i]
+    property Item behind: null
+    function usePicked() {
+        if (!behind) return;
+        if (behind.pluginName && behind.pluginName !== "org.kde.image") { ownPicture = behind; return; } // a colour, a slideshow or a picture of the day
+        const path = decodeURIComponent(String(behind.configuration?.Image ?? "").replace(/^file:\/\//, ""));
+        if (path === "" || notPicked.some(old => old.test(path))) return;
+        if (/\.\w+$/.test(path)) probe.source = "file://" + path.split("/").map(encodeURIComponent).join("/");
+        else ownPicture = behind; // a folder with one picture in several sizes
+    }
+    Image { // whether it's still there, and is a picture
+        id: probe
+        visible: false
+        asynchronous: true
+        sourceSize: Qt.size(16, 16)
+        onStatusChanged: if (status === Image.Ready) root.ownPicture = root.behind
+    }
     Component.onCompleted: {
+        behind = typeof wallpaper === "undefined" ? null : wallpaper; // each screen has its own, and this name moves on
+        // KDE puts it in place just after this, so wait for that.
+        Qt.callLater(usePicked);
         const found = /^org\.orrery\.(\w+)\.desktop$/.exec(kdeSettings.value("LookAndFeelPackage", ""));
         theme = (found && Themes.all[found[1]]) || Themes.all.calm;
     }
@@ -44,5 +69,6 @@ Item {
     LockScreenUi {
         anchors.fill: parent
         theme: root.theme
+        ownPicture: root.ownPicture
     }
 }
